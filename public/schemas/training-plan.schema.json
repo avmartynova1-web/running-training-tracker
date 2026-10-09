@@ -1,0 +1,179 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://running-tracker.local/schemas/training-plan.schema.json",
+  "title": "Running Training Tracker — training plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["plan_name", "workouts"],
+  "properties": {
+    "plan_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "athlete": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "workouts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["date", "type", "title"],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "recovery",
+              "easy",
+              "long_run",
+              "tempo",
+              "intervals",
+              "race",
+              "test",
+              "other"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "distance_km": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "duration_min": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10080
+          },
+          "target_pace": {
+            "type": "string",
+            "pattern": "^\\d{1,3}:[0-5]\\d(?:\\s?[-–]\\s?\\d{1,3}:[0-5]\\d)?$",
+            "maxLength": 24
+          },
+          "target_hr_min": {
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 250
+          },
+          "target_hr_max": {
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 250
+          },
+          "heart_rate_zone": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "repetitions": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "recovery_min": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "recovery_distance_m": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "warmup_min": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "warmup": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "cooldown_min": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "cooldown": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "completed",
+              "partially_completed",
+              "skipped",
+              "rescheduled"
+            ]
+          },
+          "intervals": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "repetitions": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "distance_m": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "duration_min": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1440
+              },
+              "target_pace": {
+                "type": "string",
+                "pattern": "^\\d{1,3}:[0-5]\\d(?:\\s?[-–]\\s?\\d{1,3}:[0-5]\\d)?$",
+                "maxLength": 24
+              },
+              "recovery_min": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1440
+              },
+              "recovery_distance_m": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 5000
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

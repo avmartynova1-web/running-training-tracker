@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Локальный тест Garmin · Running Training Tracker</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div class="test-shell">
+      <header class="site-header">
+        <a
+          class="brand"
+          href="/"
+          aria-label="Running Training Tracker — локальный тест Garmin"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+            <path
+              d="M5 4c1-2 4-1 4 1v7c0 2-1 3-3 3s-3-2-3-4zM17 9c1-2 4-1 4 1v7c0 2-1 3-3 3s-3-2-3-4zM5 19v1m12-16v1"
+            />
+          </svg>
+          <span>Running Training Tracker</span>
+        </a>
+        <span class="local-label"><span></span>На этом компьютере</span>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="page-title">
+          <div>
+            <h1 id="page-title">
+              Ваши пробежки Garmin.<br />Проверим подключение.
+            </h1>
+            <p>
+              Отдельный локальный тест Garmin Connect. Посмотрим последние
+              пробежки, чтобы проверить, какие данные доступны.
+            </p>
+          </div>
+          <svg
+            class="stadium"
+            viewBox="0 0 250 154"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect x="7" y="7" width="236" height="140" rx="70" />
+            <rect x="19" y="19" width="212" height="116" rx="58" />
+            <rect x="31" y="31" width="188" height="92" rx="46" />
+            <rect x="43" y="43" width="164" height="68" rx="34" />
+            <path d="M124 7v36m24-36v36m24-33v37" />
+            <circle cx="94" cy="43" r="4" />
+          </svg>
+        </section>
+
+        <div class="workspace">
+          <section class="connection-panel" aria-labelledby="connection-title">
+            <div class="panel-heading">
+              <h2 id="connection-title">Подключение</h2>
+              <span id="connection-state" class="state-label"
+                >Проверяем тест…</span
+              >
+            </div>
+            <p class="restriction-note" role="note">
+              Garmin сейчас ограничивает вход. Не повторяйте попытку, пока
+              доступ не восстановится.
+            </p>
+            <div
+              id="error-message"
+              class="error-message"
+              role="alert"
+              hidden
+            ></div>
+            <div
+              id="status-message"
+              class="status-message"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <div id="credentials-mount"></div>
+            <div id="mfa-mount"></div>
+            <div id="connection-actions" class="connection-actions" hidden>
+              <button
+                id="activities-button"
+                type="button"
+                class="button primary"
+              >
+                Показать последние пробежки
+              </button>
+              <button
+                id="disconnect-button"
+                type="button"
+                class="button secondary"
+              >
+                Отключить
+              </button>
+            </div>
+            <button
+              id="retry-status-button"
+              type="button"
+              class="button secondary"
+              hidden
+            >
+              Повторить проверку
+            </button>
+            <p class="disconnect-note" id="disconnect-note" hidden>
+              Отключение очищает доступ из памяти локального теста. Это не отзыв
+              токенов в аккаунте Garmin.
+            </p>
+          </section>
+
+          <aside class="test-details" aria-labelledby="details-title">
+            <h2 id="details-title">Что произойдёт</h2>
+            <ol>
+              <li>
+                <span class="step">1</span>
+                <div>
+                  <strong>Вход в Garmin Connect</strong>
+                  <p>
+                    Введите email и пароль Garmin в локальную форму на этом
+                    компьютере. Если Garmin запросит код, введите его здесь.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <span class="step">2</span>
+                <div>
+                  <strong>Чтение по вашему нажатию</strong>
+                  <p>
+                    Загрузим до 20 последних пробежек и покажем их основные
+                    показатели.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <span class="step">3</span>
+                <div>
+                  <strong>Результаты только здесь</strong>
+                  <p>
+                    Покажем данные без маршрутов и координат. Публичный сайт и
+                    тренировочный план останутся без изменений.
+                  </p>
+                </div>
+              </li>
+            </ol>
+            <div class="local-note">
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+                <path
+                  d="M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5"
+                />
+              </svg>
+              <p>
+                <strong>Доступ без сохранения.</strong> Пароль, код и данные
+                подключения используются только в памяти локального теста. После
+                проверки нажмите «Отключить». Доступ действует не более 30
+                минут.
+              </p>
+            </div>
+            <p class="library-note">
+              Это локальная форма теста, а не страница Garmin и не публичный
+              сайт клуба. Подключение использует неофициальную библиотеку.
+            </p>
+          </aside>
+        </div>
+
+        <section
+          id="results-section"
+          class="results-section"
+          aria-labelledby="results-title"
+          hidden
+        >
+          <div class="results-heading">
+            <div>
+              <h2 id="results-title">Последние пробежки</h2>
+              <p id="results-description"></p>
+            </div>
+            <span class="source-label">Garmin Connect</span>
+          </div>
+          <div id="activities-list" class="activities-list"></div>
+          <div id="activities-empty" class="empty-state" hidden>
+            <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+              <path d="M4 15h16M7 15l3-5 3 3 3-7M3 20h18M4 4v16" />
+            </svg>
+            <h3>Пробежек пока нет</h3>
+            <p>
+              В Garmin пока нет пробежек, доступных этой проверке. Другие виды
+              спорта в этом тесте не показываются.
+            </p>
+          </div>
+        </section>
+      </main>
+      <footer class="site-footer">
+        <span>Running Training Tracker</span
+        ><span>Локальная проверка · без записи в план</span>
+      </footer>
+    </div>
+    <template id="credentials-template">
+      <form id="credentials-form" autocomplete="off">
+        <label class="field" for="garmin-email"
+          ><span>Email Garmin Connect</span>
+          <input
+            id="garmin-email"
+            name="email"
+            type="email"
+            maxlength="254"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            placeholder="Ваш email в Garmin"
+          />
+        </label>
+        <label class="field" for="garmin-password"
+          ><span>Пароль Garmin Connect</span>
+          <input
+            id="garmin-password"
+            name="password"
+            type="password"
+            maxlength="512"
+            autocomplete="off"
+            required
+          />
+        </label>
+        <p class="field-note">
+          Данные вводятся на этом локальном компьютере. Это пароль Garmin
+          Connect, а не пароль бегового клуба. В тесте он не сохраняется.
+        </p>
+        <button type="submit" class="button primary">Подключить Garmin</button>
+      </form>
+    </template>
+    <template id="mfa-template">
+      <form id="mfa-form" autocomplete="off">
+        <p class="mfa-description">
+          Garmin запросил подтверждение входа. Введите полученный код в
+          локальной форме на этом компьютере.
+        </p>
+        <label class="field" for="garmin-mfa"
+          ><span>Код подтверждения Garmin</span>
+          <input
+            id="garmin-mfa"
+            name="code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            required
+            placeholder="Код из сообщения"
+          />
+        </label>
+        <button type="submit" class="button primary">Подтвердить код</button>
+      </form>
+    </template>
+  </body>
+</html>

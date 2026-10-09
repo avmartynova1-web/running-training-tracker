@@ -1,0 +1,53 @@
+name: Ошибка
+description: Сообщить о воспроизводимой ошибке приложения.
+title: "[Ошибка]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Используйте вымышленные примеры. Перед публикацией удалите личные данные
+        из логов и изображений; скриншоты необязательны.
+        Не включайте пароли, токены и содержимое .env.
+        Об уязвимостях сообщайте по инструкции SECURITY.md.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как воспроизвести
+      description: Опишите действия на вымышленных данных.
+      placeholder: |
+        1. Открыть…
+        2. Нажать…
+        3. Ввести…
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемый результат
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Что произошло
+      description: Укажите видимое сообщение об ошибке, если оно есть.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Среда
+      description: Браузер, ОС и тип устройства.
+      placeholder: "Chrome / Windows 11 / компьютер или Safari / iOS / телефон"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия проекта
+      description: Если известна — версия сборки или commit.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Дополнительные материалы
+      description: Обезличенные сообщения об ошибке или вымышленные примеры.

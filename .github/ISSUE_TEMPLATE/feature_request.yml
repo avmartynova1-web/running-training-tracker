@@ -1,0 +1,28 @@
+name: Предложение
+description: Предложить улучшение Running Training Tracker.
+title: "[Предложение]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Опишите задачу пользователя и ожидаемую пользу.
+        Используйте вымышленные примеры без личных данных и секретов.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу нужно решить
+      description: Что сейчас неудобно или невозможно?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемое поведение
+      description: Как должно работать приложение?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Другие варианты
+      description: Если есть — опишите текущий способ решения или альтернативу.

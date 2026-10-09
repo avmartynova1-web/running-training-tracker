@@ -1,0 +1,82 @@
+{
+  "checks": [
+    {
+      "name": "login-desktop",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "login-mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "calendar-desktop",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "workout-desktop",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "workout-mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "calendar-mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "calendar-tablet",
+      "viewport": 768,
+      "pageWidth": 768,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "statistics-desktop",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "statistics-mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "exchange-mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    },
+    {
+      "name": "settings-mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "font": "\"Golos Text Variable\", \"Golos Text\", sans-serif",
+      "imagesLoaded": true
+    }
+  ],
+  "errors": []
+}

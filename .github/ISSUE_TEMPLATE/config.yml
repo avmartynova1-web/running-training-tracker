@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Сообщить об уязвимости
+    url: https://github.com/avmartynova1-web/running-training-tracker/security/advisories/new
+    about: Отправить владельцу конфиденциальный отчёт об уязвимости.

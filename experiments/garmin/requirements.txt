@@ -1,0 +1,2 @@
+# Isolated local experiment; never installed in the production application.
+garminconnect==0.3.17
