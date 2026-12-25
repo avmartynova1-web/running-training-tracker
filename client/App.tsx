@@ -44,6 +44,12 @@ import { statuses, workoutTypes } from "../shared/model";
 import { calculateStats, monday } from "../shared/stats";
 import { RunnerScene, StadiumProgress } from "./Visuals";
 import { ScreenshotImport } from "./ScreenshotImport";
+import {
+  GarminIntegration,
+  GarminResultDetails,
+  GarminWellnessSummary,
+  useGarminIntegration,
+} from "./GarminIntegration";
 
 const types: Record<WorkoutType, string> = {
   recovery: "Восстановительный",
@@ -281,17 +287,23 @@ export default function App() {
   const [filter, setFilter] = useState("all");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [install, setInstall] = useState<InstallPrompt | null>(null);
+  const activeUserId = useRef(user?.id);
+  activeUserId.current = user?.id;
+  const garmin = useGarminIntegration(user?.id, loadWorkouts);
 
   async function loadWorkouts() {
+    const requestedUserId = activeUserId.current;
     setLoading(true);
     setError("");
     try {
       const data = await api<{ workouts: Workout[] }>("/api/workouts");
+      if (requestedUserId !== activeUserId.current) return;
       setWorkouts(data.workouts);
     } catch (err) {
-      setError((err as Error).message);
+      if (requestedUserId === activeUserId.current)
+        setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (requestedUserId === activeUserId.current) setLoading(false);
     }
   }
   useEffect(() => {
@@ -574,6 +586,10 @@ export default function App() {
                   </button>
                 )}
               </section>
+              <GarminWellnessSummary
+                model={garmin}
+                openSettings={() => setPage("settings")}
+              />
               <div className="month-summary">
                 <Metric
                   label="Километры за месяц"
@@ -642,6 +658,8 @@ export default function App() {
           {page === "settings" && (
             <Settings
               user={user}
+              garmin={garmin}
+              workouts={workouts}
               logout={logout}
               install={install}
               onInstall={async () => {
@@ -1954,11 +1972,15 @@ function Exchange({
 
 function Settings({
   user,
+  garmin,
+  workouts,
   logout,
   install,
   onInstall,
 }: {
   user: User;
+  garmin: ReturnType<typeof useGarminIntegration>;
+  workouts: Workout[];
   logout(): Promise<void>;
   install: InstallPrompt | null;
   onInstall(): Promise<void>;
@@ -1969,7 +1991,7 @@ function Settings({
       <div className="page-heading">
         <div>
           <h1>В вашем ритме.</h1>
-          <p>Пользователь, установка приложения и следующие шаги.</p>
+          <p>Аккаунт, подключение Garmin и установка приложения.</p>
         </div>
       </div>
       <div className="settings-grid">
@@ -2051,6 +2073,7 @@ function Settings({
             </span>
           </div>
         </section>
+        <GarminIntegration model={garmin} workouts={workouts} />
         <section className="panel roadmap-panel">
           <h2>Следующие дистанции</h2>
           <p className="muted">
@@ -2059,9 +2082,9 @@ function Settings({
           </p>
           {[
             {
-              title: "Garmin и файлы активности",
+              title: "Файлы активности",
               phase: "Phase 2",
-              text: "Сопоставление пробежки с планом и импорт FIT / GPX / TCX. Пока файлы можно прикреплять к тренировке.",
+              text: "Импорт FIT / GPX / TCX появится позже. Пока файлы можно прикреплять к тренировке, а пробежки — получать через подключение Garmin выше.",
             },
             {
               title: "AI Coach",
@@ -2815,6 +2838,7 @@ function WorkoutEditor({
                         .join(" · ") || workout.title}
                     </span>
                   </div>
+                  <GarminResultDetails result={workout.result} />
                   <ScreenshotImport
                     onApply={applyScreenshot}
                     disabled={busy}

@@ -26,7 +26,10 @@
     "period": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["from", "to"],
+      "required": [
+        "from",
+        "to"
+      ],
       "properties": {
         "from": {
           "anyOf": [
@@ -59,7 +62,10 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "plan_name"],
+        "required": [
+          "id",
+          "plan_name"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -91,7 +97,10 @@
             "minLength": 1
           },
           "plan_id": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "string",
@@ -106,7 +115,11 @@
           "planned": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["date", "type", "title"],
+            "required": [
+              "date",
+              "type",
+              "title"
+            ],
             "properties": {
               "date": {
                 "type": "string",
@@ -263,7 +276,11 @@
               {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["fully_completed", "id", "updated_at"],
+                "required": [
+                  "fully_completed",
+                  "id",
+                  "updated_at"
+                ],
                 "properties": {
                   "distance_km": {
                     "type": "number",
@@ -318,7 +335,73 @@
                   },
                   "source": {
                     "type": "string",
-                    "enum": ["manual", "garmin", "file"]
+                    "enum": [
+                      "manual",
+                      "garmin",
+                      "file"
+                    ]
+                  },
+                  "garmin_activity_id": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,30}$"
+                  },
+                  "garmin_started_at": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 40
+                  },
+                  "intervals": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "index"
+                      ],
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 500
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "warmup",
+                            "work",
+                            "recovery",
+                            "cooldown",
+                            "lap"
+                          ]
+                        },
+                        "distance_m": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "duration_sec": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 604800
+                        },
+                        "average_pace": {
+                          "type": "string",
+                          "pattern": "^\\d{1,3}:[0-5]\\d$",
+                          "maxLength": 6
+                        },
+                        "avg_hr": {
+                          "type": "integer",
+                          "minimum": 20,
+                          "maximum": 250
+                        },
+                        "max_hr": {
+                          "type": "integer",
+                          "minimum": 20,
+                          "maximum": 250
+                        }
+                      }
+                    }
                   },
                   "id": {
                     "type": "string",
@@ -416,7 +499,10 @@
                   ]
                 },
                 "reason": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "created_at": {
                   "type": "string",

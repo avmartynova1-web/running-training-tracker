@@ -22,7 +22,19 @@ import {
 } from "../shared/validation.js";
 import { calculateStats } from "../shared/stats.js";
 import { Store } from "./database.js";
-import { dummyPasswordHash, equalSecret, hashPassword, normalizeUsername, validatePassword, verifyPassword } from "./auth.js";
+import {
+  createGarminPersonalService,
+  type GarminServiceOptions,
+} from "./garmin-sync.js";
+import { GarminError } from "./garmin-personal.js";
+import {
+  dummyPasswordHash,
+  equalSecret,
+  hashPassword,
+  normalizeUsername,
+  validatePassword,
+  verifyPassword,
+} from "./auth.js";
 
 declare global {
   namespace Express {
@@ -45,8 +57,7 @@ const sessionDays = 30;
 const tokenHash = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 const owner = (req: Request): User => {
-  if (!req.currentUser)
-    throw new ApiError(401, "Войдите в аккаунт.");
+  if (!req.currentUser) throw new ApiError(401, "Войдите в аккаунт.");
   return req.currentUser;
 };
 const validation = <T>(fn: () => T): T => {
@@ -128,13 +139,17 @@ export interface AppOptions {
   publicOrigin?: string;
   secureCookies?: boolean;
   inviteCode?: string;
+  /** Test-only dependency injection; credentials are never supplied through application options. */
+  garmin?: Omit<GarminServiceOptions, "store" | "dataDir">;
 }
 
 export function createApp(options: AppOptions = {}) {
   const publicOriginRaw = options.publicOrigin ?? process.env.PUBLIC_ORIGIN;
   const publicOrigin = publicOriginRaw ? new URL(publicOriginRaw).origin : null;
-  const store = new Store(options.dataDir ?? process.env.DATA_DIR ?? "./data");
-  const inviteCode = options.inviteCode ?? process.env.REGISTRATION_INVITE_CODE ?? "";
+  const dataDir = options.dataDir ?? process.env.DATA_DIR ?? "./data";
+  const store = new Store(dataDir);
+  const inviteCode =
+    options.inviteCode ?? process.env.REGISTRATION_INVITE_CODE ?? "";
   const production = process.env.NODE_ENV === "production";
   const secureCookies =
     options.secureCookies ??
@@ -147,11 +162,20 @@ export function createApp(options: AppOptions = {}) {
     throw new Error("MAX_USER_STORAGE_MB must be a positive number");
   }
   const quotaBytes = quotaMb * 1024 * 1024;
+  const garmin = createGarminPersonalService({
+    ...options.garmin,
+    store,
+    dataDir,
+  });
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.locals.close = () => store.close();
+  app.locals.close = () => {
+    garmin.close();
+    store.close();
+  };
   app.locals.store = store;
+  app.locals.garmin = garmin;
   app.use("/api", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -199,22 +223,49 @@ export function createApp(options: AppOptions = {}) {
   const authLimit = (req: Request, res: Response): void => {
     const now = Date.now();
     const body = req.body as { username?: unknown } | undefined;
-    const username = typeof body?.username === "string" && body.username.length <= 256 ? body.username.normalize("NFKC").trim().toLowerCase() : null;
+    const username =
+      typeof body?.username === "string" && body.username.length <= 256
+        ? body.username.normalize("NFKC").trim().toLowerCase()
+        : null;
     const keys = [{ key: `ip:${tokenHash(req.ip ?? "unknown")}`, limit: 30 }];
-    if (username) keys.push({ key: `username:${tokenHash(username)}`, limit: 10 });
-    store.db.prepare("DELETE FROM auth_rate_limits WHERE resets_at<=?").run(now);
-    const attempts = keys.map(item => ({ ...item, row: store.db.prepare("SELECT attempts,resets_at FROM auth_rate_limits WHERE key=?").get(item.key) as { attempts: number; resets_at: number } | undefined }));
-    const blocked = attempts.find(item => item.row && item.row.attempts >= item.limit);
+    if (username)
+      keys.push({ key: `username:${tokenHash(username)}`, limit: 10 });
+    store.db
+      .prepare("DELETE FROM auth_rate_limits WHERE resets_at<=?")
+      .run(now);
+    const attempts = keys.map((item) => ({
+      ...item,
+      row: store.db
+        .prepare("SELECT attempts,resets_at FROM auth_rate_limits WHERE key=?")
+        .get(item.key) as { attempts: number; resets_at: number } | undefined,
+    }));
+    const blocked = attempts.find(
+      (item) => item.row && item.row.attempts >= item.limit,
+    );
     if (blocked) {
-      res.setHeader("Retry-After", String(Math.max(1, Math.ceil((blocked.row!.resets_at - now) / 1000))));
-      throw new ApiError(429, "Слишком много попыток входа или регистрации. Попробуйте через 15 минут.");
+      res.setHeader(
+        "Retry-After",
+        String(Math.max(1, Math.ceil((blocked.row!.resets_at - now) / 1000))),
+      );
+      throw new ApiError(
+        429,
+        "Слишком много попыток входа или регистрации. Попробуйте через 15 минут.",
+      );
     }
     store.transaction(() => {
-      for (const item of attempts) store.db.prepare("INSERT INTO auth_rate_limits(key,attempts,resets_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=attempts+1")
-        .run(item.key, now + 900_000);
+      for (const item of attempts)
+        store.db
+          .prepare(
+            "INSERT INTO auth_rate_limits(key,attempts,resets_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=attempts+1",
+          )
+          .run(item.key, now + 900_000);
     });
   };
-  const legacyError = () => new ApiError(409, "Этот профиль создан до появления паролей. Обратитесь к владельцу сервиса для восстановления доступа; занять существующее имя через регистрацию нельзя.");
+  const legacyError = () =>
+    new ApiError(
+      409,
+      "Этот профиль создан до появления паролей. Обратитесь к владельцу сервиса для восстановления доступа; занять существующее имя через регистрацию нельзя.",
+    );
   const openSession = (req: Request, res: Response, user: User): void => {
     const nowMs = Date.now();
     const now = new Date().toISOString();
@@ -239,39 +290,82 @@ export function createApp(options: AppOptions = {}) {
       maxAge: sessionDays * 24 * 3600 * 1000,
     });
   };
-  interface AccountRow extends User { password_hash: string | null }
+  interface AccountRow extends User {
+    password_hash: string | null;
+  }
   app.post("/api/session", async (req, res) => {
     authLimit(req, res);
     const body = objectBody(req.body);
     const { key } = validation(() => normalizeUsername(body.username));
     const password = validation(() => validatePassword(body.password));
-    const account = store.db.prepare("SELECT id,username,password_hash FROM users WHERE username_key=?").get(key) as unknown as AccountRow | undefined;
+    const account = store.db
+      .prepare(
+        "SELECT id,username,password_hash FROM users WHERE username_key=?",
+      )
+      .get(key) as unknown as AccountRow | undefined;
     if (account && !account.password_hash) throw legacyError();
-    const valid = await verifyPassword(password, account?.password_hash ?? dummyPasswordHash);
-    if (!account || !valid) throw new ApiError(401, "Неверное имя пользователя или пароль.");
-    const current = store.db.prepare("SELECT password_hash FROM users WHERE id=?").get(account.id) as { password_hash: string | null } | undefined;
-    if (current?.password_hash !== account.password_hash) throw new ApiError(401, "Пароль изменён. Войдите снова.");
+    const valid = await verifyPassword(
+      password,
+      account?.password_hash ?? dummyPasswordHash,
+    );
+    if (!account || !valid)
+      throw new ApiError(401, "Неверное имя пользователя или пароль.");
+    const current = store.db
+      .prepare("SELECT password_hash FROM users WHERE id=?")
+      .get(account.id) as { password_hash: string | null } | undefined;
+    if (current?.password_hash !== account.password_hash)
+      throw new ApiError(401, "Пароль изменён. Войдите снова.");
     const user = { id: account.id, username: account.username };
     store.transaction(() => openSession(req, res, user));
     res.json({ user });
+    // Login is independent of Garmin availability. Session restoration also triggers
+    // a client request; the service coalesces it with this job and enforces a cooldown.
+    void garmin.sync(user.id).catch(() => {
+      /* The owner-scoped status contains the safe error. */
+    });
   });
   app.post("/api/register", async (req, res) => {
     authLimit(req, res);
     const body = objectBody(req.body);
-    const { username, key } = validation(() => normalizeUsername(body.username));
+    const { username, key } = validation(() =>
+      normalizeUsername(body.username),
+    );
     const password = validation(() => validatePassword(body.password));
-    if (production && !inviteCode) throw new ApiError(403, "Регистрация закрыта. Обратитесь к владельцу сервиса.");
-    if (inviteCode && (typeof body.inviteCode !== "string" || body.inviteCode.length > 256 || !equalSecret(body.inviteCode, inviteCode))) {
+    if (production && !inviteCode)
+      throw new ApiError(
+        403,
+        "Регистрация закрыта. Обратитесь к владельцу сервиса.",
+      );
+    if (
+      inviteCode &&
+      (typeof body.inviteCode !== "string" ||
+        body.inviteCode.length > 256 ||
+        !equalSecret(body.inviteCode, inviteCode))
+    ) {
       throw new ApiError(403, "Неверный код приглашения.");
     }
-    const existing = store.db.prepare("SELECT password_hash FROM users WHERE username_key=?").get(key) as { password_hash: string | null } | undefined;
-    if (existing) throw existing.password_hash ? new ApiError(409, "Это имя пользователя уже занято.") : legacyError();
+    const existing = store.db
+      .prepare("SELECT password_hash FROM users WHERE username_key=?")
+      .get(key) as { password_hash: string | null } | undefined;
+    if (existing)
+      throw existing.password_hash
+        ? new ApiError(409, "Это имя пользователя уже занято.")
+        : legacyError();
     const hash = await hashPassword(password);
     const user = { id: randomUUID(), username };
     store.transaction(() => {
-      const collision = store.db.prepare("SELECT password_hash FROM users WHERE username_key=?").get(key) as { password_hash: string | null } | undefined;
-      if (collision) throw collision.password_hash ? new ApiError(409, "Это имя пользователя уже занято.") : legacyError();
-      store.db.prepare("INSERT INTO users(id,username,username_key,password_hash,created_at) VALUES (?,?,?,?,?)").run(user.id, username, key, hash, new Date().toISOString());
+      const collision = store.db
+        .prepare("SELECT password_hash FROM users WHERE username_key=?")
+        .get(key) as { password_hash: string | null } | undefined;
+      if (collision)
+        throw collision.password_hash
+          ? new ApiError(409, "Это имя пользователя уже занято.")
+          : legacyError();
+      store.db
+        .prepare(
+          "INSERT INTO users(id,username,username_key,password_hash,created_at) VALUES (?,?,?,?,?)",
+        )
+        .run(user.id, username, key, hash, new Date().toISOString());
       openSession(req, res, user);
     });
     res.status(201).json({ user });
@@ -297,6 +391,52 @@ export function createApp(options: AppOptions = {}) {
     if (!workout) throw new ApiError(404, "Тренировка не найдена.");
     return workout;
   };
+
+  app.get("/api/garmin", (req, res) => {
+    res.json(garmin.overview(owner(req).id));
+  });
+  app.put("/api/garmin/connection", async (req, res) => {
+    const user = owner(req);
+    const body = objectBody(req.body);
+    if (typeof body.api_key !== "string")
+      throw new ApiError(400, "Вставьте личный API-ключ Garmin.");
+    await garmin.connect(user.id, body.api_key);
+    try {
+      res.json(await garmin.sync(user.id, { force: true }));
+    } catch (error) {
+      // The key was accepted and stored. A separate data-fetch failure must not
+      // ask the user to enter that accepted credential again.
+      if (
+        error instanceof GarminError &&
+        !["cancelled", "configuration"].includes(error.code)
+      )
+        res.json(garmin.overview(user.id));
+      else throw error;
+    }
+  });
+  app.delete("/api/garmin/connection", (req, res) => {
+    const user = owner(req);
+    garmin.disconnect(user.id);
+    res.json(garmin.overview(user.id));
+  });
+  app.post("/api/garmin/sync", async (req, res) => {
+    const user = owner(req);
+    const body = req.body === undefined ? {} : objectBody(req.body);
+    if (body.force !== undefined && typeof body.force !== "boolean")
+      throw new ApiError(400, "force должен быть логическим значением.");
+    res.json(await garmin.sync(user.id, { force: body.force === true }));
+  });
+  app.post("/api/garmin/activities/:id/attach", (req, res) => {
+    const user = owner(req);
+    const body = objectBody(req.body);
+    if (
+      typeof body.workout_id !== "string" ||
+      !body.workout_id ||
+      body.workout_id.length > 100
+    )
+      throw new ApiError(400, "Выберите тренировку для этой активности.");
+    res.json(garmin.attach(user.id, String(req.params.id), body.workout_id));
+  });
 
   app.get("/api/workouts", (req, res) => {
     const { from, to } = range(req);
@@ -423,7 +563,34 @@ export function createApp(options: AppOptions = {}) {
 
   app.put("/api/workouts/:id/result", (req, res) => {
     const workout = requiredWorkout(req);
-    const input = validation(() => validateResult(req.body));
+    const submitted = validation(() => validateResult(req.body));
+    // Imported provenance belongs to the saved association. Editing a result must
+    // neither forge a Garmin link nor silently lose its recorded laps and origin.
+    const {
+      garmin_activity_id: _activityId,
+      garmin_started_at: _startedAt,
+      intervals: _intervals,
+      source: _source,
+      ...editable
+    } = submitted;
+    const previous = workout.result;
+    const provenance =
+      previous?.source === "garmin" && previous.garmin_activity_id
+        ? {
+            source: "garmin" as const,
+            garmin_activity_id: previous.garmin_activity_id,
+            garmin_started_at: previous.garmin_started_at,
+            ...(previous.intervals ? { intervals: previous.intervals } : {}),
+          }
+        : {
+            source:
+              submitted.source === "file"
+                ? ("file" as const)
+                : ("manual" as const),
+          };
+    const input = validation(() =>
+      validateResult({ ...editable, ...provenance }),
+    );
     const now = new Date().toISOString();
     store.transaction(() => {
       store.db
@@ -689,15 +856,30 @@ export function createApp(options: AppOptions = {}) {
       res.status(error.status).json({ error: error.message });
       return;
     }
+    if (error instanceof GarminError) {
+      if (error.retryAt)
+        res.setHeader(
+          "Retry-After",
+          String(
+            Math.max(
+              1,
+              Math.ceil(
+                (error.retryAt - (options.garmin?.now?.() ?? Date.now())) /
+                  1000,
+              ),
+            ),
+          ),
+        );
+      res.status(error.httpStatus).json({ error: error.message });
+      return;
+    }
     if (error instanceof multer.MulterError) {
-      res
-        .status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400)
-        .json({
-          error:
-            error.code === "LIMIT_FILE_SIZE"
-              ? "Максимальный размер файла — 10 МБ."
-              : "Загрузите не более 5 файлов, используя поле files.",
-        });
+      res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({
+        error:
+          error.code === "LIMIT_FILE_SIZE"
+            ? "Максимальный размер файла — 10 МБ."
+            : "Загрузите не более 5 файлов, используя поле files.",
+      });
       return;
     }
     if (
@@ -706,18 +888,19 @@ export function createApp(options: AppOptions = {}) {
       "type" in error &&
       ["entity.parse.failed", "entity.too.large"].includes(String(error.type))
     ) {
-      res
-        .status(error.type === "entity.too.large" ? 413 : 400)
-        .json({
-          error:
-            error.type === "entity.too.large"
-              ? "JSON-файл слишком большой (максимум 2 МБ)."
-              : "Некорректный JSON.",
-        });
+      res.status(error.type === "entity.too.large" ? 413 : 400).json({
+        error:
+          error.type === "entity.too.large"
+            ? "JSON-файл слишком большой (максимум 2 МБ)."
+            : "Некорректный JSON.",
+      });
       return;
     }
     // Never log request bodies or parser/crypto error objects that might contain credentials.
-    console.error("Request failed:", error instanceof Error ? error.name : "UnknownError");
+    console.error(
+      "Request failed:",
+      error instanceof Error ? error.name : "UnknownError",
+    );
     res
       .status(500)
       .json({ error: "Не удалось выполнить запрос. Попробуйте снова." });

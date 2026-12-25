@@ -49,6 +49,15 @@ export interface WorkoutInput {
   notes?: string;
   status?: WorkoutStatus;
 }
+export interface ResultInterval {
+  index: number;
+  kind?: "warmup" | "work" | "recovery" | "cooldown" | "lap";
+  distance_m?: number;
+  duration_sec?: number;
+  average_pace?: string;
+  avg_hr?: number;
+  max_hr?: number;
+}
 export interface ResultInput {
   distance_km?: number;
   duration_sec?: number;
@@ -62,6 +71,10 @@ export interface ResultInput {
   fully_completed: boolean;
   notes?: string;
   source?: "manual" | "garmin" | "file";
+  /** Read-only provenance and recorded splits supplied by the Garmin connector. */
+  garmin_activity_id?: string;
+  garmin_started_at?: string;
+  intervals?: ResultInterval[];
 }
 export interface WorkoutResult extends ResultInput {
   id: string;

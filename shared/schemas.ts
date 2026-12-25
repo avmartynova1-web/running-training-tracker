@@ -83,6 +83,33 @@ export const resultSchema = {
     fully_completed: { type: "boolean" },
     notes: text,
     source: { type: "string", enum: ["manual", "garmin", "file"] },
+    garmin_activity_id: { type: "string", pattern: "^[0-9]{1,30}$" },
+    garmin_started_at: { type: "string", minLength: 10, maxLength: 40 },
+    intervals: {
+      type: "array",
+      maxItems: 500,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["index"],
+        properties: {
+          index: integer(500, 1),
+          kind: {
+            type: "string",
+            enum: ["warmup", "work", "recovery", "cooldown", "lap"],
+          },
+          distance_m: number(1000000),
+          duration_sec: number(604800),
+          average_pace: {
+            type: "string",
+            pattern: "^\\d{1,3}:[0-5]\\d$",
+            maxLength: 6,
+          },
+          avg_hr: integer(250, 20),
+          max_hr: integer(250, 20),
+        },
+      },
+    },
   },
 };
 export const planSchema = {

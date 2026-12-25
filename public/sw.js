@@ -1,5 +1,5 @@
 // Cache the interface only. User data, sessions, exports and attachments always use the network.
-const CACHE = "running-tracker-shell-v3";
+const CACHE = "running-tracker-shell-v4";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {

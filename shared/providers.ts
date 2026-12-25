@@ -4,7 +4,8 @@ import type {
   ExportData,
   WorkoutInput,
 } from "./model.js";
-/** Provider calls fetch candidates only. Saving a result always requires explicit confirmation in the UI. */
+/** Generic providers fetch candidates. The opt-in Personal Garmin service separately
+ * applies unambiguous matches; screenshot and file proposals still need confirmation. */
 export interface ActivityCandidate {
   provider_id: string;
   activity_id: string;

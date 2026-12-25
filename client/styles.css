@@ -1836,6 +1836,359 @@ a {
 .roadmap-panel {
   grid-column: 1 / -1;
 }
+.garmin-integration {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.garmin-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  margin-bottom: 20px;
+}
+.garmin-heading .panel-icon {
+  margin: 0;
+  flex-shrink: 0;
+}
+.garmin-heading h2 {
+  margin: 0 0 5px;
+}
+.garmin-heading p {
+  margin: 0;
+  font-size: 13px;
+}
+.garmin-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--primary);
+  background: var(--primary-light);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.garmin-state-disconnected {
+  color: var(--muted);
+  background: var(--surface-quiet);
+}
+.garmin-state-error,
+.garmin-state-reauth_required {
+  color: var(--danger);
+  background: var(--danger-light);
+}
+.garmin-state-rate_limited {
+  color: var(--amber);
+  background: var(--amber-light);
+}
+.garmin-key-form {
+  max-width: 620px;
+}
+.garmin-key-form .field {
+  margin-bottom: 10px;
+}
+.garmin-helper {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 10px 0 16px;
+  max-width: 75ch;
+}
+.garmin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.garmin-disconnect {
+  margin-left: auto;
+}
+.garmin-sync-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.garmin-sync-meta > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.garmin-feedback {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--primary);
+  margin: 16px 0 0;
+}
+.garmin-feedback svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.garmin-error {
+  color: var(--danger);
+  background: var(--danger-light);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.garmin-pending {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin-top: 23px;
+}
+.garmin-pending h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.garmin-pending h3 > span {
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.garmin-empty {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+.garmin-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 360px);
+  gap: 25px;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+.garmin-activity:last-child {
+  padding-bottom: 0;
+}
+.garmin-activity h4 {
+  font-size: 14px;
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.garmin-activity-summary > p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.garmin-activity-summary > span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.garmin-activity-summary .garmin-match-reason {
+  color: var(--amber);
+  margin-top: 9px;
+}
+.garmin-attach {
+  min-width: 0;
+}
+.garmin-attach > label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 7px;
+  overflow-wrap: anywhere;
+}
+.garmin-attach > select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid #bccdc1;
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.garmin-attach > .button {
+  margin-top: 9px;
+}
+.garmin-confirm-dialog {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  padding: 25px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 20px 70px #273b3638;
+}
+.garmin-confirm-dialog::backdrop {
+  background: #273b3666;
+}
+.garmin-confirm-dialog h3 {
+  margin: 0 0 12px;
+}
+.garmin-confirm-dialog > p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.garmin-wellness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 30px;
+  border-bottom: 1px solid var(--line);
+  padding: 17px 0 20px;
+  margin: -5px 0 24px;
+}
+.garmin-wellness-date {
+  min-width: 110px;
+}
+.garmin-wellness-date strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+}
+.garmin-wellness-date > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.garmin-wellness-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.garmin-wellness-value svg {
+  color: var(--primary);
+}
+.garmin-wellness-value span,
+.garmin-wellness-score span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.garmin-wellness-value strong,
+.garmin-wellness-score strong {
+  font-size: 14px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.garmin-wellness > .text-link {
+  margin-left: auto;
+  font-size: 12px;
+}
+.garmin-result-details {
+  margin: 0 0 22px;
+}
+.garmin-result-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  font-size: 12px;
+  color: var(--primary);
+}
+.garmin-result-source > span {
+  color: var(--muted);
+  margin-left: auto;
+}
+.garmin-result-details summary {
+  font-size: 13px;
+  color: var(--ink);
+  padding: 10px 0;
+}
+.garmin-interval-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.garmin-interval-hint {
+  display: none;
+}
+.garmin-interval-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.garmin-interval-scroll th,
+.garmin-interval-scroll td {
+  text-align: left;
+  padding: 10px 11px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.garmin-interval-scroll thead {
+  background: var(--surface-quiet);
+  color: var(--muted);
+}
+.garmin-interval-scroll th {
+  font-weight: 500;
+}
+.garmin-interval-scroll tbody tr:last-child > * {
+  border-bottom: 0;
+}
+@media (max-width: 700px) {
+  .garmin-heading {
+    display: grid;
+    grid-template-columns: 45px minmax(0, 1fr);
+    gap: 11px;
+  }
+  .garmin-heading > div:nth-child(2) {
+    flex: 1;
+    min-width: 0;
+  }
+  .garmin-state {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: 0;
+  }
+  .garmin-key-form input {
+    font-size: 16px;
+  }
+  .garmin-actions {
+    align-items: stretch;
+  }
+  .garmin-actions > .button {
+    flex: 1 1 auto;
+  }
+  .garmin-disconnect {
+    margin-left: 0;
+  }
+  .garmin-activity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .garmin-attach > select {
+    font-size: 16px;
+  }
+  .garmin-attach > .button {
+    width: 100%;
+  }
+  .garmin-wellness {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 14px;
+  }
+  .garmin-wellness-date {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .garmin-wellness > .text-link {
+    margin-left: 0;
+    justify-self: start;
+  }
+  .garmin-result-source > span {
+    margin-left: 0;
+  }
+  .garmin-interval-hint {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.6;
+    margin-bottom: 10px;
+  }
+}
 .roadmap-item {
   display: grid;
   grid-template-columns: 180px 220px minmax(0, 1fr);
