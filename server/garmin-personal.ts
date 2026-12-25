@@ -308,7 +308,7 @@ export class GarminPersonalClient {
           Accept: options.token
             ? "*/*"
             : options.binary
-              ? "application/zip,application/octet-stream"
+              ? "*/*"
               : "application/json",
           Authorization: authorization,
         },

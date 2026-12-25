@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Encoder, Profile, type Mesg } from "@garmin/fitsdk";
+import { zipSync } from "fflate";
 import {
   GarminError,
   GarminKeyVault,
@@ -32,6 +34,37 @@ const fetcher = (
 ) =>
   ((input: string | URL | Request, init?: RequestInit) =>
     Promise.resolve(fn(String(input), init || {}))) as typeof fetch;
+
+test("Original-file download accepts Garmin x-zip media type and decodes actual FIT laps", async () => {
+  const encoder = new Encoder();
+  encoder.onMesg(Profile.MesgNum.LAP, {
+    messageIndex: 0,
+    intensity: "active",
+    totalDistance: 400,
+    totalTimerTime: 120,
+  } as Mesg);
+  const bytes = zipSync({ "synthetic.fit": encoder.close() });
+  const client = new GarminPersonalClient(
+    fetcher((url, init) => {
+      assert.ok(url.endsWith("/download-service/files/activity/12345"));
+      // The published API produces application/x-zip-compressed, not application/zip.
+      // A broad binary Accept also supports an original file returned without ZIP.
+      assert.equal(new Headers(init.headers).get("Accept"), "*/*");
+      return new Response(bytes, {
+        headers: { "Content-Type": "application/x-zip-compressed" },
+      });
+    }),
+    () => now,
+  );
+  const intervals = await client.intervals(
+    jwt(),
+    "12345",
+    new AbortController().signal,
+  );
+  assert.equal(intervals?.length, 1);
+  assert.equal(intervals?.[0].distance_m, 400);
+  assert.equal(intervals?.[0].duration_sec, 120);
+});
 
 test("Garmin vault persists a private server key, randomizes ciphertext, authenticates ownership and rejects tampering", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "garmin-vault-"));
