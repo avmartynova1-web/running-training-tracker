@@ -26,6 +26,8 @@ test("Backup creates restorable database plus attachment checksums; rejects writ
   db.close();
   const bytes = Buffer.from([0, 255, 32, 8, 16]);
   writeFileSync(join(data, "uploads", "proof.bin"), bytes);
+  const garminKey = Buffer.alloc(32, 7);
+  writeFileSync(join(data, "garmin-encryption.key"), garminKey);
   const run = (args: string[]) =>
     spawnSync(process.execPath, ["scripts/backup.mjs", ...args], {
       env: { ...process.env, DATA_DIR: data },
@@ -56,4 +58,13 @@ test("Backup creates restorable database plus attachment checksums; rejects writ
   );
   assert.equal(file.sha256, createHash("sha256").update(bytes).digest("hex"));
   assert.deepEqual(readFileSync(join(folder, "uploads", "proof.bin")), bytes);
+  assert.deepEqual(
+    readFileSync(join(folder, "garmin-encryption.key")),
+    garminKey,
+  );
+  assert.ok(
+    manifest.files.some(
+      (f: { path: string }) => f.path === "garmin-encryption.key",
+    ),
+  );
 });

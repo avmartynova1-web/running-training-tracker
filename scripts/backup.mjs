@@ -108,6 +108,23 @@ try {
 }
 
 const files = [];
+// Garmin keys in SQLite are encrypted with an installation-specific key. Preserve
+// its file with the same private backup, otherwise a restored connector cannot open it.
+const garminKeyPath = join(dataDirectory, "garmin-encryption.key");
+try {
+  const keyInfo = await lstat(garminKeyPath);
+  if (!keyInfo.isFile() || keyInfo.isSymbolicLink() || keyInfo.size !== 32)
+    throw new Error(
+      "Invalid Garmin encryption key file. Partial backup retained.",
+    );
+  await writeFile(
+    join(stagingDirectory, "garmin-encryption.key"),
+    await readFile(garminKeyPath),
+    { mode: 0o600, flag: "wx" },
+  );
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 async function inspect(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);

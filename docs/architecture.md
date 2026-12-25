@@ -38,17 +38,17 @@ erDiagram
     Workout ||--o{ WorkoutHistory : records
 ```
 
-| Сущность / таблица | Основные поля | Правило |
-| --- | --- | --- |
-| User / `users` | `id`, `username`, `username_key`, `password_hash`, `created_at` | Уникальный нормализованный username, salted scrypt hash |
-| TrainingPlan / `training_plans` | `id`, `user_id`, `plan_name`, `athlete`, `created_at` | Импортированный блок тренировок принадлежит пользователю |
-| Workout / `workouts` | `id`, `user_id`, `plan_id`, `date`, `status`, `planned_json`, timestamps, `deleted_at` | Самостоятельная тренировка может иметь `plan_id=null` |
-| WorkoutResult / `workout_results` | `id`, `workout_id`, `result_json`, `updated_at` | Максимум один текущий результат на тренировку |
-| Attachment / `attachments` | `id`, `workout_id`, имя, MIME, размер, `stored_name`, время | Байты на диске; имя хранения генерирует сервер |
-| WorkoutHistory / `workout_history` | `id`, `workout_id`, `kind`, `from_date`, `to_date`, `reason`, время | История переносов и событий |
-| Session / `sessions` | `token_hash`, `user_id`, `expires_at`, `created_at` | В БД хеш токена; cookie хранит исходный случайный токен |
-| `auth_rate_limits` | `key`, `attempts`, `resets_at` | Лимиты попыток входа и регистрации, сохраняются между перезапусками |
-| `schema_migrations` | `version`, `applied_at` | Учёт выполненных миграций |
+| Сущность / таблица                 | Основные поля                                                                          | Правило                                                             |
+| ---------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| User / `users`                     | `id`, `username`, `username_key`, `password_hash`, `created_at`                        | Уникальный нормализованный username, salted scrypt hash             |
+| TrainingPlan / `training_plans`    | `id`, `user_id`, `plan_name`, `athlete`, `created_at`                                  | Импортированный блок тренировок принадлежит пользователю            |
+| Workout / `workouts`               | `id`, `user_id`, `plan_id`, `date`, `status`, `planned_json`, timestamps, `deleted_at` | Самостоятельная тренировка может иметь `plan_id=null`               |
+| WorkoutResult / `workout_results`  | `id`, `workout_id`, `result_json`, `updated_at`                                        | Максимум один текущий результат на тренировку                       |
+| Attachment / `attachments`         | `id`, `workout_id`, имя, MIME, размер, `stored_name`, время                            | Байты на диске; имя хранения генерирует сервер                      |
+| WorkoutHistory / `workout_history` | `id`, `workout_id`, `kind`, `from_date`, `to_date`, `reason`, время                    | История переносов и событий                                         |
+| Session / `sessions`               | `token_hash`, `user_id`, `expires_at`, `created_at`                                    | В БД хеш токена; cookie хранит исходный случайный токен             |
+| `auth_rate_limits`                 | `key`, `attempts`, `resets_at`                                                         | Лимиты попыток входа и регистрации, сохраняются между перезапусками |
+| `schema_migrations`                | `version`, `applied_at`                                                                | Учёт выполненных миграций                                           |
 
 План и факт физически разделены. `planned_json` хранит необязательные поля плана и вложенный интервал; дата, статус и владелец вынесены в колонки для фильтрации. `result_json` хранит фактические метрики. JSON проверяется контрактом перед записью и `json_valid` в SQLite. Такая структура сокращает число миграций при добавлении необязательной метрики, сохраняя явные связи сущностей.
 
@@ -165,28 +165,30 @@ erDiagram
 
 Все endpoints находятся под `/api`. Данные тренировок требуют cookie сессии; health, проверка текущей сессии, login и register доступны до входа. Ответы содержат JSON, кроме скачивания вложения и успешных действий с HTTP 204. Ошибки имеют вид `{ "error": "Описание" }`. Для запросов, меняющих данные, браузерный Origin должен совпадать с `PUBLIC_ORIGIN`.
 
-| Метод и endpoint | Назначение |
-| --- | --- |
-| `GET /health` | Состояние API и проверка доступа к БД |
-| `GET /session`, `POST /session`, `DELETE /session` | Текущий профиль, login `{username,password}`, logout |
-| `POST /register` | Создать аккаунт `{username,password,inviteCode?}` и открыть сессию; код обязателен в production |
-| `GET /workouts?from=&to=` | Календарь; обе границы периода включительно |
-| `POST /workouts` | Создание `WorkoutInput` |
-| `GET /workouts/:id` | План, результат, вложения, история |
-| `PUT /workouts/:id` | Замена плана целиком; пропущенные optional поля очищаются |
-| `PATCH /workouts/:id` | Частичное изменение плана |
-| `POST /workouts/:id/reschedule` | Перенос `{date, reason?}` с историей |
-| `DELETE /workouts/:id` | Soft delete, обязательное тело `{confirm:true}` |
-| `PUT /workouts/:id/result` | Замена `ResultInput`, обновление статуса |
-| `POST /workouts/:id/attachments` | Multipart `files` — 1–5 файлов |
-| `GET /attachments/:id`, `DELETE /attachments/:id` | Скачать или удалить принадлежащий профилю файл |
-| `POST /import/preview` | Проверить `TrainingPlanInput`, без записи |
-| `POST /import` | Записать `{plan: TrainingPlanInput, confirmed:true}` |
-| `GET /export?from=&to=` | Экспорт плана и факта |
-| `GET /stats?from=&to=` | Метрики и недельные данные |
+| Метод и endpoint                                   | Назначение                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /health`                                      | Состояние API и проверка доступа к БД                                                           |
+| `GET /session`, `POST /session`, `DELETE /session` | Текущий профиль, login `{username,password}`, logout                                            |
+| `POST /register`                                   | Создать аккаунт `{username,password,inviteCode?}` и открыть сессию; код обязателен в production |
+| `GET /workouts?from=&to=`                          | Календарь; обе границы периода включительно                                                     |
+| `POST /workouts`                                   | Создание `WorkoutInput`                                                                         |
+| `GET /workouts/:id`                                | План, результат, вложения, история                                                              |
+| `PUT /workouts/:id`                                | Замена плана целиком; пропущенные optional поля очищаются                                       |
+| `PATCH /workouts/:id`                              | Частичное изменение плана                                                                       |
+| `POST /workouts/:id/reschedule`                    | Перенос `{date, reason?}` с историей                                                            |
+| `DELETE /workouts/:id`                             | Soft delete, обязательное тело `{confirm:true}`                                                 |
+| `PUT /workouts/:id/result`                         | Замена `ResultInput`, обновление статуса                                                        |
+| `POST /workouts/:id/attachments`                   | Multipart `files` — 1–5 файлов                                                                  |
+| `GET /attachments/:id`, `DELETE /attachments/:id`  | Скачать или удалить принадлежащий профилю файл                                                  |
+| `POST /import/preview`                             | Проверить `TrainingPlanInput`, без записи                                                       |
+| `POST /import`                                     | Записать `{plan: TrainingPlanInput, confirmed:true}`                                            |
+| `GET /export?from=&to=`                            | Экспорт плана и факта                                                                           |
+| `GET /stats?from=&to=`                             | Метрики и недельные данные                                                                      |
 
 Отсутствующие `from`/`to` означают открытую границу. UI использует PUT при редактировании плана: очистка поля действительно удаляет старое значение. POST reschedule сохраняет текущие поля плана. Проверка подтверждения в API уменьшает риск случайного удаления/импорта и применяется вместе с проверкой сессии владельца.
 
 ## Границы MVP
 
-В опубликованном релизе `20261004-password-1` нет OCR; новая локальная версия уже распознаёт скриншоты с проверкой пользователем. Нет самостоятельного сброса пароля по email, passkey/OIDC, real-time синхронизации открытых экранов, offline записи, автоматического разбора спортивных файлов, постоянного Garmin подключения и вызовов LLM. Для синхронизации между устройствами данные хранятся на одном сервере; после изменений на другом устройстве обновите текущий экран. Экспорт и backup сохраняют переносимость, но интерфейс импорта экспортированных результатов для восстановления ещё не реализован.
+В ранее опубликованном релизе `20261004-password-1` нет OCR и Garmin Personal API. Новые исходники включают оба способа получения факта: [OCR с проверкой](screenshot-import.md) и [синхронизацию личного Garmin-ключа](garmin-sync.md). Последняя использует таблицы `garmin_connections`, `garmin_activities`, `garmin_wellness`, `garmin_backoff`, `garmin_connect_attempts`; миграция v3 не меняет существующие планы и результаты. Круги, источник и ID активности входят в расширенный `ResultInput` и экспорт, без ключей и bearer-токенов.
+
+Нет самостоятельного сброса пароля по email, passkey/OIDC, real-time обновления открытых экранов, offline записи, разбора произвольных загруженных FIT/GPX/TCX, Business OAuth и вызовов LLM. Данные устройств хранятся на одном сервере; после изменений на другом устройстве обновите текущий экран. Экспорт и backup сохраняют переносимость, но импорт экспортированных результатов для восстановления ещё не реализован.

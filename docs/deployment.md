@@ -72,7 +72,7 @@ Compose сам задаёт `NODE_ENV=production`, `PUBLIC_ORIGIN=https://DOMAIN
 bash /root/deploy-release.sh /root/running-training-tracker.tar.gz EXPECTED_SHA256 RELEASE_ID
 ```
 
-`EXPECTED_SHA256` — 64 шестнадцатеричных символа из предыдущего шага. `RELEASE_ID` содержит только латинские буквы, цифры и дефисы, например `20261010-update-1`; существующий каталог релиза скрипт не перезаписывает. Для обновления повторите упаковку/перенос архива и эту же команду с новым ID. **До упаковки и сборки следующего изменения frontend увеличьте версию `CACHE` в `public/sw.js`**: в исходниках 1.0.0 используется `running-tracker-shell-v3`, следующая — `running-tracker-shell-v4`. Это обновляет кеш оболочки установленной PWA; одной перезагрузки старого кеша недостаточно.
+`EXPECTED_SHA256` — 64 шестнадцатеричных символа из предыдущего шага. `RELEASE_ID` содержит только латинские буквы, цифры и дефисы, например `20261010-update-1`; существующий каталог релиза скрипт не перезаписывает. Для обновления повторите упаковку/перенос архива и эту же команду с новым ID. **До упаковки и сборки следующего изменения frontend увеличьте версию `CACHE` в `public/sw.js`**: версия с Garmin Personal API использует `running-tracker-shell-v4`, следующая — `running-tracker-shell-v5`. Это обновляет кеш оболочки установленной PWA; одной перезагрузки старого кеша недостаточно.
 
 Структура на VPS:
 
@@ -189,6 +189,9 @@ mv data data-before-restore-YYYYMMDD-HHMM
 install -d -m 0700 -o 1000 -g 1000 data
 cp backups/running-tracker-EXACT-NAME/database.sqlite data/database.sqlite
 cp -a backups/running-tracker-EXACT-NAME/uploads data/uploads
+if [ -f backups/running-tracker-EXACT-NAME/garmin-encryption.key ]; then
+  install -m 0600 -o 1000 -g 1000 backups/running-tracker-EXACT-NAME/garmin-encryption.key data/garmin-encryption.key
+fi
 chown -R 1000:1000 data
 ```
 
@@ -202,6 +205,10 @@ docker compose up -d --no-build --force-recreate --wait --wait-timeout 120
 ```
 
 На новом VPS сначала установите зависимости и конфигурацию, восстановите `data/`, затем запускайте релиз. Проверьте login, результаты и скачивание файлов. Не запускайте seed. Сохранённые данные/старые копии удаляйте только после проверки.
+
+## Ключи Garmin при обновлении
+
+Новая миграция создаёт отдельные таблицы подключений и не изменяет существующие результаты. При обычном запуске сервер создаёт `data/garmin-encryption.key` автоматически, права на Linux — 0600. Не удаляйте этот файл при обновлении: он открывает зашифрованные личные ключи. Backup-скрипт включает его в приватную копию. При использовании `GARMIN_ENCRYPTION_KEY` сохраните прежнее значение в защищённой конфигурации и восстановите его вместе с данными. [Подробности синхронизации и восстановления](garmin-sync.md).
 
 ## PWA на телефоне
 

@@ -4,7 +4,10 @@
   "title": "Running Training Tracker — training plan",
   "type": "object",
   "additionalProperties": false,
-  "required": ["plan_name", "workouts"],
+  "required": [
+    "plan_name",
+    "workouts"
+  ],
   "properties": {
     "plan_name": {
       "type": "string",
@@ -22,7 +25,11 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["date", "type", "title"],
+        "required": [
+          "date",
+          "type",
+          "title"
+        ],
         "properties": {
           "date": {
             "type": "string",
