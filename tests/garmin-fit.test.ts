@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Encoder, Profile, type Mesg } from "@garmin/fitsdk";
 import { zipSync } from "fflate";
-import { decodeGarminFit, GarminFitError } from "../server/garmin-fit.js";
+import {
+  decodeGarminFit,
+  decodeGarminDetails,
+  GarminFitError,
+} from "../server/garmin-fit.js";
 
 type TestLap = Record<string, unknown>;
 
@@ -36,6 +40,52 @@ function fixture(laps: TestLap[] = []): Uint8Array {
       ...lap,
     }),
   );
+  return encoder.close();
+}
+
+function detailedFixture(
+  records: TestLap[] = [],
+  laps: TestLap[] = [],
+  session: TestLap | false = { sport: "running", startAt: 0 },
+): Uint8Array {
+  const encoder = new Encoder(),
+    epoch = Date.parse("2026-01-02T08:00:00Z");
+  const write = (type: number, fields: TestLap) =>
+    encoder.onMesg(type, fields as Mesg);
+  write(Profile.MesgNum.FILE_ID, {
+    type: "activity",
+    manufacturer: "development",
+    product: 1,
+    timeCreated: new Date(epoch),
+  });
+  for (const { at, ...record } of records)
+    write(Profile.MesgNum.RECORD, {
+      ...(typeof at === "number"
+        ? { timestamp: new Date(epoch + at * 1000) }
+        : {}),
+      ...record,
+    });
+  laps.forEach(({ startAt, endAt, ...lap }, index) =>
+    write(Profile.MesgNum.LAP, {
+      messageIndex: index,
+      ...(typeof startAt === "number"
+        ? { startTime: new Date(epoch + startAt * 1000) }
+        : {}),
+      ...(typeof endAt === "number"
+        ? { timestamp: new Date(epoch + endAt * 1000) }
+        : {}),
+      ...lap,
+    }),
+  );
+  // Sessions normally occur after records in an activity file.
+  if (session !== false) {
+    const { startAt = 0, ...fields } = session;
+    write(Profile.MesgNum.SESSION, {
+      startTime: new Date(epoch + Number(startAt) * 1000),
+      ...fields,
+    });
+  }
+  write(Profile.MesgNum.COURSE, { name: "PRIVATE_ROUTE_NAME" });
   return encoder.close();
 }
 
@@ -112,6 +162,18 @@ test("Official SDK round-trip returns five actual ordered laps with seconds and 
           "average_pace",
           "avg_hr",
           "max_hr",
+          "start_offset_sec",
+          "end_offset_sec",
+          "elapsed_sec",
+          "avg_cadence",
+          "max_cadence",
+          "avg_power_w",
+          "max_power_w",
+          "ascent_m",
+          "descent_m",
+          "avg_altitude_m",
+          "min_altitude_m",
+          "max_altitude_m",
         ].includes(key),
       ),
     );
@@ -170,7 +232,9 @@ test("Missing or FIT-invalid measurement fields stay missing instead of becoming
   const result = await decodeGarminFit(
     fixture([{ avgHeartRate: 255, maxHeartRate: 255 }]),
   );
-  assert.deepEqual(result, [{ index: 1, kind: "lap" }]);
+  assert.deepEqual(result, [
+    { index: 1, kind: "lap", start_offset_sec: 0, end_offset_sec: 600 },
+  ]);
 });
 
 test("Valid files without recorded laps or archives without FIT return unsupported empty results", async () => {
@@ -272,5 +336,240 @@ test("Only two workers are admitted concurrently; excess requests fail transient
     (await decodeGarminFit(fit)).length,
     5,
     "worker slots are released after completion",
+  );
+});
+
+test("Detailed FIT metrics use running cycles plus fractional cadence and prefer enhanced altitude/speed", async () => {
+  const details = await decodeGarminDetails(
+    detailedFixture(
+      [
+        {
+          at: 0,
+          cadence: 85,
+          fractionalCadence: 0.5,
+          enhancedSpeed: 4,
+          speed: 2,
+          enhancedAltitude: 315.4,
+          altitude: 100,
+          power: 250,
+          heartRate: 150,
+          distance: 0,
+          positionLat: 123456789,
+          positionLong: 234567890,
+        },
+        {
+          at: 10,
+          cadence: 90,
+          fractionalCadence: 0.25,
+          power: 300,
+          heartRate: 160,
+          distance: 40,
+        },
+      ],
+      [
+        {
+          startAt: 0,
+          endAt: 10,
+          intensity: "active",
+          totalDistance: 40,
+          totalTimerTime: 10,
+          totalElapsedTime: 10,
+          avgCadence: 85,
+          avgFractionalCadence: 0.5,
+          maxCadence: 90,
+          maxFractionalCadence: 0.25,
+          avgPower: 250,
+          maxPower: 300,
+          totalAscent: 30,
+          totalDescent: 20,
+          enhancedAvgAltitude: 315.4,
+          avgAltitude: 100,
+          enhancedMinAltitude: 300,
+          enhancedMaxAltitude: 330,
+        },
+      ],
+    ),
+  );
+  assert.equal(details.version, 1);
+  assert.equal(details.recorded_samples, 2);
+  assert.equal(details.samples[0].cadence, 171);
+  assert.equal(details.samples[1].cadence, 180.5);
+  assert.equal(details.samples[0].speed_mps, 4);
+  assert.ok(Math.abs(details.samples[0].altitude_m! - 315.4) < 1e-6);
+  assert.equal(details.intervals[0].avg_cadence, 171);
+  assert.equal(details.intervals[0].max_cadence, 180.5);
+  assert.equal(details.intervals[0].avg_power_w, 250);
+  assert.equal(details.intervals[0].max_power_w, 300);
+  assert.equal(details.intervals[0].ascent_m, 30);
+  assert.equal(details.intervals[0].descent_m, 20);
+  assert.equal(details.intervals[0].min_altitude_m, 300);
+  assert.equal(details.intervals[0].max_altitude_m, 330);
+  const serialized = JSON.stringify(details);
+  for (const forbidden of [
+    "position",
+    "123456789",
+    "234567890",
+    "PRIVATE_ROUTE_NAME",
+    "latitude",
+    "longitude",
+  ])
+    assert.ok(!serialized.includes(forbidden));
+});
+
+test("Elapsed windows follow recorded timestamps and paused time, never cumulative timer duration", async () => {
+  const details = await decodeGarminDetails(
+    detailedFixture(
+      [
+        { at: 120, heartRate: 160 },
+        { at: 0, heartRate: 130 },
+        { at: 30, heartRate: 140 },
+        { at: 30, power: 200 },
+        { at: 90, speed: 0 },
+        { at: 200, heartRate: 150 },
+      ],
+      [
+        { startAt: 0, endAt: 90, totalTimerTime: 60, totalElapsedTime: 90 },
+        { startAt: 120, endAt: 200, totalTimerTime: 80, totalElapsedTime: 80 },
+      ],
+    ),
+  );
+  assert.equal(details.intervals[0].duration_sec, 60);
+  assert.equal(details.intervals[0].elapsed_sec, 90);
+  assert.equal(details.intervals[0].start_offset_sec, 0);
+  assert.equal(details.intervals[0].end_offset_sec, 90);
+  assert.equal(details.intervals[1].start_offset_sec, 120);
+  assert.equal(details.intervals[1].end_offset_sec, 200);
+  assert.deepEqual(
+    details.samples.map((point) => point.elapsed_sec),
+    [0, 30, 90, 120, 200],
+  );
+  assert.equal(details.samples[1].heart_rate, 140);
+  assert.equal(details.samples[1].power_w, 200);
+  assert.equal(details.recorded_samples, 6);
+});
+
+test("Zero measurements survive while missing timestamps/HR and unknown cadence units are not fabricated", async () => {
+  const details = await decodeGarminDetails(
+    detailedFixture(
+      [
+        {
+          at: 0,
+          speed: 0,
+          power: 0,
+          altitude: 0,
+          cadence: 0,
+          heartRate: 255,
+          distance: 0,
+        },
+        { heartRate: 150 },
+      ],
+      [
+        {
+          totalTimerTime: 0,
+          totalElapsedTime: 0,
+          avgCadence: 0,
+          avgFractionalCadence: 0,
+          maxCadence: 0,
+          avgPower: 0,
+          maxPower: 0,
+          totalAscent: 0,
+          totalDescent: 0,
+          avgAltitude: 0,
+        },
+      ],
+    ),
+  );
+  assert.equal(details.samples.length, 1);
+  assert.equal(details.recorded_samples, 2);
+  assert.deepEqual(details.samples[0], {
+    elapsed_sec: 0,
+    distance_m: 0,
+    speed_mps: 0,
+    power_w: 0,
+    altitude_m: 0,
+    cadence: 0,
+  });
+  assert.equal(details.intervals[0].avg_cadence, 0);
+  assert.equal(details.intervals[0].avg_power_w, 0);
+  assert.equal(details.intervals[0].start_offset_sec, undefined);
+  assert.equal(details.intervals[0].end_offset_sec, undefined);
+  const cycling = await decodeGarminDetails(
+    detailedFixture([{ at: 0, cadence: 85 }], [{ avgCadence: 85 }], {
+      sport: "cycling",
+      startAt: 0,
+    }),
+  );
+  assert.equal(cycling.samples[0].cadence, undefined);
+  assert.equal(cycling.intervals[0].avg_cadence, undefined);
+});
+
+test("Valid legacy values are used when enhanced fields exceed bounds, and absent clocks never become timer-based windows", async () => {
+  const details = await decodeGarminDetails(
+    detailedFixture(
+      [
+        {
+          at: 10,
+          enhancedSpeed: 150,
+          speed: 3,
+          enhancedAltitude: 20000,
+          altitude: 25,
+        },
+      ],
+      [
+        {
+          enhancedAvgAltitude: 20000,
+          avgAltitude: 30,
+          avgPower: 6000,
+          totalTimerTime: 60,
+        },
+      ],
+      false,
+    ),
+  );
+  assert.equal(details.samples[0].elapsed_sec, 0);
+  assert.equal(details.samples[0].speed_mps, 3);
+  assert.equal(details.samples[0].altitude_m, 25);
+  assert.equal(details.intervals[0].avg_altitude_m, 30);
+  assert.equal(details.intervals[0].avg_power_w, undefined);
+  assert.equal(details.intervals[0].start_offset_sec, undefined);
+  assert.equal(details.intervals[0].end_offset_sec, undefined);
+  const withoutClocks = await decodeGarminDetails(
+    detailedFixture(
+      [],
+      [{ totalTimerTime: 60 }, { totalTimerTime: 120 }],
+      false,
+    ),
+  );
+  assert.ok(
+    withoutClocks.intervals.every(
+      (interval) =>
+        interval.start_offset_sec === undefined &&
+        interval.end_offset_sec === undefined,
+    ),
+  );
+});
+
+test("A bounded time series preserves real points, endpoints, lap boundary points and gaps without 1Hz interpolation", async () => {
+  const records = Array.from({ length: 7005 }, (_, index) => ({
+    at: index * 2,
+    distance: index * 3,
+    heartRate: 120 + (index % 20),
+  }));
+  const details = await decodeGarminDetails(
+    detailedFixture(records, [{ startAt: 246, endAt: 248, totalTimerTime: 2 }]),
+  );
+  assert.equal(details.recorded_samples, 7005);
+  assert.equal(details.samples.length, 5000);
+  assert.equal(details.samples[0].elapsed_sec, 0);
+  assert.equal(details.samples.at(-1)?.elapsed_sec, 14008);
+  assert.ok(details.samples.some((point) => point.elapsed_sec === 246));
+  assert.ok(details.samples.some((point) => point.elapsed_sec === 248));
+  assert.ok(
+    details.samples.every(
+      (point, index) =>
+        point.elapsed_sec % 2 === 0 &&
+        point.distance_m === (point.elapsed_sec / 2) * 3 &&
+        (!index || point.elapsed_sec > details.samples[index - 1].elapsed_sec),
+    ),
   );
 });

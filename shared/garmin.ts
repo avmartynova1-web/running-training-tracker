@@ -1,4 +1,5 @@
 import type { ResultInput } from "./model.js";
+export type { GarminActivityDetails, GarminSample } from "./model.js";
 
 export interface GarminActivity {
   /** Garmin activityId, unique within the connected user's account. */

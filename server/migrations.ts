@@ -70,6 +70,13 @@ CREATE TABLE garmin_wellness (
 ALTER TABLE workouts ADD COLUMN is_unplanned INTEGER NOT NULL DEFAULT 0 CHECK (is_unplanned IN (0,1));
 `,
   },
+  {
+    version: 5,
+    sql: `
+ALTER TABLE garmin_activities ADD COLUMN details_json TEXT CHECK (details_json IS NULL OR json_valid(details_json));
+ALTER TABLE garmin_activities ADD COLUMN fit_details_version INTEGER NOT NULL DEFAULT 0 CHECK (fit_details_version >= 0);
+`,
+  },
 ];
 
 export function migrate(db: DatabaseSync): void {

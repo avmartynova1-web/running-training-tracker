@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { Workout, WorkoutResult } from "../shared/model";
 import type { GarminActivity, GarminOverview } from "../shared/garmin";
+import { GarminActivityDetails } from "./GarminActivityDetails";
 
 type Operation =
   | "loading"
@@ -762,8 +763,12 @@ export function GarminWellnessSummary({
 
 export function GarminResultDetails({
   result,
+  workoutId,
+  syncVersion,
 }: {
   result: WorkoutResult | null | undefined;
+  workoutId?: string;
+  syncVersion?: string;
 }) {
   if (result?.source !== "garmin") return null;
   const intervals = result.intervals ?? [];
@@ -844,6 +849,13 @@ export function GarminResultDetails({
             </table>
           </div>
         </details>
+      )}
+      {workoutId && (
+        <GarminActivityDetails
+          workoutId={workoutId}
+          detailsUpdatedAt={result.updated_at}
+          syncVersion={syncVersion}
+        />
       )}
     </section>
   );

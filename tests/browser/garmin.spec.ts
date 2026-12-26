@@ -1,5 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
-import type { GarminOverview } from "../../shared/garmin";
+import type {
+  GarminOverview,
+  GarminActivityDetails,
+} from "../../shared/garmin";
 import type { Workout } from "../../shared/model";
 import { calculateStats } from "../../shared/stats";
 
@@ -366,4 +369,272 @@ test("Restoring a session syncs once; mobile manual association and confirmed di
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+const detailsFixture: GarminActivityDetails = {
+  version: 1,
+  recorded_samples: 100,
+  intervals: [
+    {
+      index: 1,
+      kind: "work",
+      start_offset_sec: 0,
+      end_offset_sec: 20,
+      duration_sec: 18,
+      elapsed_sec: 20,
+      distance_m: 70,
+      avg_cadence: 180,
+      max_cadence: 190,
+      avg_power_w: 0,
+      max_power_w: 0,
+      ascent_m: 0,
+      descent_m: 3,
+      avg_altitude_m: -10,
+      min_altitude_m: -12,
+      max_altitude_m: -6,
+    },
+    {
+      index: 2,
+      kind: "recovery",
+      start_offset_sec: 25,
+      end_offset_sec: 35,
+      duration_sec: 10,
+      elapsed_sec: 10,
+      distance_m: 25,
+    },
+  ],
+  samples: [
+    {
+      elapsed_sec: 0,
+      speed_mps: 10 / 3,
+      heart_rate: 140,
+      power_w: 0,
+      cadence: 178,
+      altitude_m: -12,
+      distance_m: 0,
+    },
+    {
+      elapsed_sec: 5,
+      speed_mps: 3.5,
+      power_w: 0,
+      cadence: 180,
+      altitude_m: -11,
+    },
+    {
+      elapsed_sec: 10,
+      speed_mps: 0,
+      heart_rate: 145,
+      power_w: 0,
+      cadence: 182,
+      altitude_m: -10,
+    },
+    {
+      elapsed_sec: 15,
+      speed_mps: 3.8,
+      heart_rate: 150,
+      power_w: 0,
+      cadence: 185,
+      altitude_m: -8,
+    },
+    {
+      elapsed_sec: 20,
+      speed_mps: 3.6,
+      heart_rate: 151,
+      power_w: 0,
+      cadence: 182,
+      altitude_m: -6,
+    },
+    { elapsed_sec: 25, speed_mps: 2.8, altitude_m: -3 },
+    { elapsed_sec: 30, altitude_m: -2 },
+    { elapsed_sec: 35, speed_mps: 2.5, altitude_m: -1 },
+    { elapsed_sec: 80, speed_mps: 3.3, heart_rate: 160, altitude_m: 0 },
+  ],
+};
+
+async function mockImportedRuns(page: Page, runs: Workout[]) {
+  await page.route("**/api/workouts**", (route) =>
+    route.fulfill({ json: { workouts: runs } }),
+  );
+  await page.route("**/api/garmin**", (route) =>
+    route.fulfill({ json: overview(true) }),
+  );
+}
+async function openImportedResult(page: Page, title: string) {
+  const entry = page
+    .locator(".calendar-workout, .agenda-workout")
+    .filter({ hasText: title })
+    .filter({ visible: true })
+    .first();
+  await entry.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("tab", { name: "Результат", exact: true })
+    .click();
+}
+
+for (const width of [1440, 390]) {
+  test(`Cached Garmin charts filter real recorded points by interval at ${width}px; missing series and gaps remain honest`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const run = {
+      ...workout(),
+      status: "completed" as const,
+      result: importedResult,
+    };
+    await mockImportedRuns(page, [run]);
+    let detailReads = 0;
+    await page.route("**/api/workouts/*/garmin-details", (route) => {
+      detailReads++;
+      return route.fulfill({ json: { details: detailsFixture } });
+    });
+    await register(page);
+    await openImportedResult(page, run.title);
+    expect(detailReads).toBe(0);
+    await page
+      .getByText("Графики и подробности Garmin", { exact: true })
+      .click();
+    const picker = page.getByLabel("Интервал Garmin", { exact: true });
+    await expect(picker).toBeVisible();
+    expect(detailReads).toBe(1);
+    const pace = page.locator(".garmin-recorded-chart-pace");
+    const heart = page.locator(".garmin-recorded-chart-heart");
+    await expect(pace.locator("[data-series-segment]")).toHaveCount(2);
+    await expect(heart.locator("[data-series-segment]")).toHaveCount(1);
+    await expect(page.locator(".garmin-details-count")).toContainText(
+      "9 из 100",
+    );
+    await picker.selectOption("0");
+    const metrics = page.getByLabel("Показатели выбранного интервала");
+    await expect(metrics).toContainText("0 / 0 Вт");
+    await expect(metrics).toContainText("180 / 190 шаг/мин");
+    await expect(metrics).toContainText("-12 / -6 м");
+    const readout = page.getByLabel("Выбранная точка Garmin");
+    await expect(readout).toContainText("0 Вт");
+    await expect(readout).toContainText("-12 м");
+    const cursor = page.getByLabel("Точка активности Garmin", { exact: true });
+    await cursor.focus();
+    await cursor.press("End");
+    await expect(readout).toContainText("151 уд/мин");
+    await picker.selectOption("1");
+    await expect(heart).toContainText(
+      "Нет записанных данных пульса в выбранном интервале.",
+    );
+    await expect(heart.locator("svg")).toHaveCount(0);
+    await expect(metrics).toContainText("— / — Вт");
+    await expect(pace.locator(".garmin-series-point")).toHaveCount(2);
+    await cursor.focus();
+    await cursor.press("ArrowRight");
+    await expect(readout).toContainText("-2 м");
+    await expect(readout.getByText("0 Вт", { exact: true })).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect(detailReads).toBe(1);
+  });
+}
+
+test("Garmin details retry reads the local cache; null details preserve the existing interval table", async ({
+  page,
+}) => {
+  const run = {
+    ...workout(),
+    status: "completed" as const,
+    result: importedResult,
+  };
+  await mockImportedRuns(page, [run]);
+  let detailReads = 0;
+  await page.route("**/api/workouts/*/garmin-details", (route) => {
+    detailReads++;
+    return detailReads === 1
+      ? route.fulfill({ status: 503, json: { error: "fixture failure" } })
+      : route.fulfill({ json: { details: null } });
+  });
+  await register(page);
+  await openImportedResult(page, run.title);
+  await page.getByText("Интервалы и круги Garmin · 3", { exact: true }).click();
+  await page.getByText("Графики и подробности Garmin", { exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Не удалось загрузить сохранённые подробности",
+  );
+  await page
+    .getByRole("button", {
+      name: "Повторить загрузку подробностей",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByText(
+      "Подробные точки для этой активности не сохранены. Доступные интервалы остаются в таблице выше.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.locator(".garmin-interval-scroll")).toContainText("0,4 км");
+  expect(detailReads).toBe(2);
+});
+
+test("Closing an in-flight Garmin detail view prevents its late response appearing in a different workout", async ({
+  page,
+}) => {
+  const first = {
+    ...workout("details-first"),
+    title: "Первая пробежка",
+    status: "completed" as const,
+    result: importedResult,
+  };
+  const second = {
+    ...workout("details-second"),
+    title: "Вторая пробежка",
+    status: "completed" as const,
+    result: { ...importedResult, id: "second-result" },
+  };
+  await mockImportedRuns(page, [first, second]);
+  let releaseFirst!: () => void;
+  let firstStarted = false;
+  let firstFinished = false;
+  const pending = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  await page.route("**/api/workouts/*/garmin-details", async (route) => {
+    if (new URL(route.request().url()).pathname.includes("details-first")) {
+      firstStarted = true;
+      await pending;
+      try {
+        await route.fulfill({ json: { details: detailsFixture } });
+      } catch {
+        /* The closed view aborts this request. */
+      }
+      firstFinished = true;
+    } else
+      await route.fulfill({
+        json: {
+          details: {
+            version: 1,
+            intervals: [],
+            recorded_samples: 1,
+            samples: [{ elapsed_sec: 0, altitude_m: 42, power_w: 10 }],
+          },
+        },
+      });
+  });
+  await register(page);
+  await openImportedResult(page, first.title);
+  await page.getByText("Графики и подробности Garmin", { exact: true }).click();
+  await expect.poll(() => firstStarted).toBe(true);
+  await page
+    .getByRole("button", { name: "Закрыть тренировку", exact: true })
+    .click();
+  await openImportedResult(page, second.title);
+  await page.getByText("Графики и подробности Garmin", { exact: true }).click();
+  await expect(page.getByLabel("Выбранная точка Garmin")).toContainText("42 м");
+  releaseFirst();
+  await expect.poll(() => firstFinished).toBe(true);
+  await expect(page.locator(".garmin-details-count")).toContainText(
+    "1 записанных точек",
+  );
+  await expect(page.getByLabel("Выбранная точка Garmin")).not.toContainText(
+    "-12 м",
+  );
 });

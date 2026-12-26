@@ -402,6 +402,66 @@
                           "type": "integer",
                           "minimum": 20,
                           "maximum": 250
+                        },
+                        "start_offset_sec": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 604800
+                        },
+                        "end_offset_sec": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 604800
+                        },
+                        "elapsed_sec": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 604800
+                        },
+                        "avg_cadence": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 400
+                        },
+                        "max_cadence": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 400
+                        },
+                        "avg_power_w": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 5000
+                        },
+                        "max_power_w": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 5000
+                        },
+                        "ascent_m": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100000
+                        },
+                        "descent_m": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100000
+                        },
+                        "avg_altitude_m": {
+                          "type": "number",
+                          "minimum": -1000,
+                          "maximum": 15000
+                        },
+                        "min_altitude_m": {
+                          "type": "number",
+                          "minimum": -1000,
+                          "maximum": 15000
+                        },
+                        "max_altitude_m": {
+                          "type": "number",
+                          "minimum": -1000,
+                          "maximum": 15000
                         }
                       }
                     }
@@ -420,6 +480,187 @@
                 "type": "null"
               }
             ]
+          },
+          "garmin_details": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "version",
+              "intervals",
+              "samples",
+              "recorded_samples"
+            ],
+            "properties": {
+              "version": {
+                "const": 1
+              },
+              "intervals": {
+                "type": "array",
+                "maxItems": 500,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "index"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 500
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "warmup",
+                        "work",
+                        "recovery",
+                        "cooldown",
+                        "lap"
+                      ]
+                    },
+                    "distance_m": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    },
+                    "duration_sec": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 604800
+                    },
+                    "average_pace": {
+                      "type": "string",
+                      "pattern": "^\\d{1,3}:[0-5]\\d$",
+                      "maxLength": 6
+                    },
+                    "avg_hr": {
+                      "type": "integer",
+                      "minimum": 20,
+                      "maximum": 250
+                    },
+                    "max_hr": {
+                      "type": "integer",
+                      "minimum": 20,
+                      "maximum": 250
+                    },
+                    "start_offset_sec": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 604800
+                    },
+                    "end_offset_sec": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 604800
+                    },
+                    "elapsed_sec": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 604800
+                    },
+                    "avg_cadence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 400
+                    },
+                    "max_cadence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 400
+                    },
+                    "avg_power_w": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5000
+                    },
+                    "max_power_w": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5000
+                    },
+                    "ascent_m": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000
+                    },
+                    "descent_m": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000
+                    },
+                    "avg_altitude_m": {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 15000
+                    },
+                    "min_altitude_m": {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 15000
+                    },
+                    "max_altitude_m": {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 15000
+                    }
+                  }
+                }
+              },
+              "recorded_samples": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "samples": {
+                "type": "array",
+                "maxItems": 5000,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "elapsed_sec"
+                  ],
+                  "properties": {
+                    "elapsed_sec": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 604800
+                    },
+                    "distance_m": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    },
+                    "heart_rate": {
+                      "type": "integer",
+                      "minimum": 20,
+                      "maximum": 250
+                    },
+                    "speed_mps": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "cadence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 400
+                    },
+                    "power_w": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5000
+                    },
+                    "altitude_m": {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 15000
+                    }
+                  }
+                }
+              }
+            }
           },
           "attachments": {
             "type": "array",

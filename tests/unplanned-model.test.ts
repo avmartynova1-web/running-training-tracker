@@ -80,7 +80,7 @@ function workout(id: string, changes: Partial<Workout> = {}): Workout {
   };
 }
 
-test("Migration 4 preserves version-3 workouts and results and defaults their flag to false", (t) => {
+test("Migrations preserve version-3 workouts, results and previously checked Garmin activities", (t) => {
   const f = fixture(t);
   const legacy = new DatabaseSync(join(f.directory, "database.sqlite"));
   legacy.exec(
@@ -132,6 +132,23 @@ test("Migration 4 preserves version-3 workouts and results and defaults their fl
       "INSERT INTO workout_results(id,workout_id,result_json,updated_at) VALUES (?,?,?,?)",
     )
     .run("old-result", "old-workout", JSON.stringify(result), timestamp);
+  legacy
+    .prepare(
+      "INSERT INTO garmin_activities(user_id,id,name,started_at,local_date,sport,result_json,matched_workout_id,fit_checked_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    )
+    .run(
+      user,
+      "123",
+      "Existing activity",
+      timestamp,
+      planned.date,
+      "running",
+      JSON.stringify(result),
+      "old-workout",
+      timestamp,
+      timestamp,
+      timestamp,
+    );
   legacy.close();
 
   const store = f.open();
@@ -155,7 +172,22 @@ test("Migration 4 preserves version-3 workouts and results and defaults their fl
       .prepare("SELECT version FROM schema_migrations ORDER BY version")
       .all()
       .map((row) => row.version),
-    [1, 2, 3, 4],
+    [1, 2, 3, 4, 5],
+  );
+  assert.deepEqual(
+    {
+      ...store.db
+        .prepare(
+          "SELECT matched_workout_id,fit_checked_at,fit_details_version,details_json FROM garmin_activities WHERE user_id=? AND id=?",
+        )
+        .get(user, "123"),
+    },
+    {
+      matched_workout_id: "old-workout",
+      fit_checked_at: timestamp,
+      fit_details_version: 0,
+      details_json: null,
+    },
   );
   assert.equal(
     f.open().workout(user, "old-workout")!.is_unplanned,

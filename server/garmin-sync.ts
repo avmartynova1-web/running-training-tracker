@@ -6,9 +6,10 @@ import type {
   GarminOverview,
   GarminConnectionStatus,
   GarminWellnessDay,
+  GarminActivityDetails,
 } from "../shared/garmin.js";
 import type { ResultInput, ResultInterval, Workout } from "../shared/model.js";
-import { validateResult } from "../shared/validation.js";
+import { validateResult, validateGarminDetails } from "../shared/validation.js";
 import {
   GarminError,
   GarminKeyVault,
@@ -46,6 +47,8 @@ interface ActivityRow {
   matched_workout_id: string | null;
   match_reason: string | null;
   fit_checked_at: string | null;
+  fit_details_version: number;
+  details_json?: string | null;
 }
 type Flight = {
   generation: string;
@@ -53,6 +56,22 @@ type Flight = {
   promise: Promise<GarminOverview>;
 };
 const DAY = 86400000;
+// Overview/inbox reads deliberately avoid the potentially large time-series JSON column.
+const ACTIVITY_COLUMNS =
+  "id,name,started_at,local_date,sport,result_json,matched_workout_id,match_reason,fit_checked_at,fit_details_version";
+function enrichIntervals(
+  existing: ResultInterval[] = [],
+  incoming: ResultInterval[] = [],
+): ResultInterval[] {
+  const merged = new Map(
+    existing.map((interval) => [interval.index, { ...interval }]),
+  );
+  for (const interval of incoming) {
+    if (!merged.has(interval.index) && merged.size >= 500) continue;
+    merged.set(interval.index, { ...interval, ...merged.get(interval.index) });
+  }
+  return [...merged.values()].sort((a, b) => a.index - b.index);
+}
 
 export function createGarminPersonalService(options: GarminServiceOptions) {
   const { store } = options,
@@ -91,7 +110,7 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
   const activityRows = (userId: string, limit = 200) =>
     db
       .prepare(
-        "SELECT * FROM garmin_activities WHERE user_id=? ORDER BY local_date DESC,started_at DESC,id LIMIT ?",
+        `SELECT ${ACTIVITY_COLUMNS} FROM garmin_activities WHERE user_id=? ORDER BY local_date DESC,started_at DESC,id LIMIT ?`,
       )
       .all(userId, limit) as unknown as ActivityRow[];
   const hydrated = (row: ActivityRow): GarminActivity => ({
@@ -103,8 +122,8 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
     result: JSON.parse(row.result_json) as ResultInput,
     matched_workout_id: row.matched_workout_id,
     match_reason:
-      row.sport === "running" && !row.fit_checked_at
-        ? `${row.match_reason ? row.match_reason + " " : ""}Интервалы ещё не проверены; они будут загружены при следующей синхронизации.`
+      row.sport === "running" && row.fit_details_version < 1
+        ? `${row.match_reason ? row.match_reason + " " : ""}Подробные данные FIT будут загружены при следующей синхронизации.`
         : row.match_reason,
   });
 
@@ -290,7 +309,7 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
     const activities = (
       db
         .prepare(
-          "SELECT * FROM garmin_activities WHERE user_id=? AND sport='running' AND matched_workout_id IS NULL ORDER BY local_date,id",
+          `SELECT ${ACTIVITY_COLUMNS} FROM garmin_activities WHERE user_id=? AND sport='running' AND matched_workout_id IS NULL ORDER BY local_date,id`,
         )
         .all(userId) as unknown as ActivityRow[]
     ).map(hydrated);
@@ -333,7 +352,9 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
   ): GarminOverview {
     store.transaction(() => {
       const row = db
-        .prepare("SELECT * FROM garmin_activities WHERE user_id=? AND id=?")
+        .prepare(
+          `SELECT ${ACTIVITY_COLUMNS} FROM garmin_activities WHERE user_id=? AND id=?`,
+        )
         .get(userId, id) as unknown as ActivityRow | undefined;
       const workout = store.workout(userId, workoutId);
       if (!row || !workout) throw new GarminError("not_found", 404);
@@ -359,7 +380,9 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
     if (closed) throw new GarminError("cancelled", 409);
     store.transaction(() => {
       const row = db
-        .prepare("SELECT * FROM garmin_activities WHERE user_id=? AND id=?")
+        .prepare(
+          `SELECT ${ACTIVITY_COLUMNS} FROM garmin_activities WHERE user_id=? AND id=?`,
+        )
         .get(userId, activityId) as unknown as ActivityRow | undefined;
       if (!row) throw new GarminError("not_found", 404);
       if (row.sport !== "running") throw new GarminError("conflict", 409);
@@ -425,27 +448,41 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
         signal,
       );
       assertActive(userId, generation, signal);
+      const recentFrom = new Date(now() - 7 * DAY).toISOString().slice(0, 10);
+      const retryBefore = new Date(now() - DAY).toISOString();
       const pending = db
         .prepare(
-          "SELECT * FROM garmin_activities WHERE user_id=? AND sport='running' AND fit_checked_at IS NULL ORDER BY local_date DESC,started_at DESC LIMIT 20",
+          `SELECT ${ACTIVITY_COLUMNS} FROM garmin_activities WHERE user_id=? AND sport='running' AND (fit_details_version<1 OR (details_json IS NULL AND local_date>=? AND (fit_checked_at IS NULL OR fit_checked_at<=?))) ORDER BY local_date DESC,started_at DESC LIMIT 20`,
         )
-        .all(userId) as unknown as ActivityRow[];
+        .all(userId, recentFrom, retryBefore) as unknown as ActivityRow[];
       const details = new Map<string, GarminActivity>();
       for (const activity of fetched) {
         const old = db
           .prepare(
-            "SELECT fit_checked_at FROM garmin_activities WHERE user_id=? AND id=?",
+            "SELECT fit_details_version,fit_checked_at,details_json IS NOT NULL AS has_details FROM garmin_activities WHERE user_id=? AND id=?",
           )
           .get(userId, activity.id) as
-          | { fit_checked_at: string | null }
+          | {
+              fit_details_version: number;
+              fit_checked_at: string | null;
+              has_details: number;
+            }
           | undefined;
-        if (activity.sport === "running" && !old?.fit_checked_at)
+        const retryMissing =
+          old &&
+          !old.has_details &&
+          activity.local_date >= recentFrom &&
+          (!old.fit_checked_at || old.fit_checked_at <= retryBefore);
+        if (
+          activity.sport === "running" &&
+          ((old?.fit_details_version ?? 0) < 1 || retryMissing)
+        )
           details.set(activity.id, activity);
       }
       for (const activity of pending)
         if (!details.has(activity.id))
           details.set(activity.id, hydrated(activity));
-      const fit = new Map<string, ResultInterval[] | undefined>();
+      const fit = new Map<string, GarminActivityDetails | undefined>();
       const configuredBudget = options.fitBudgetMs ?? 10000;
       const fitBudget = Math.floor(
         Math.max(
@@ -466,7 +503,7 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
         try {
           fit.set(
             activity.id,
-            await client.intervals(bearer.token, activity.id, fitSignal),
+            await client.details(bearer.token, activity.id, fitSignal),
           );
         } catch (error) {
           // An upstream auth/rate rejection remains fatal, even during optional enrichment.
@@ -492,13 +529,16 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
         const timestamp = iso();
         for (const activity of fetched) {
           const previous = db
-            .prepare("SELECT * FROM garmin_activities WHERE user_id=? AND id=?")
+            .prepare(
+              `SELECT ${ACTIVITY_COLUMNS} FROM garmin_activities WHERE user_id=? AND id=?`,
+            )
             .get(userId, activity.id) as unknown as ActivityRow | undefined;
-          const intervals =
-            fit.get(activity.id) ??
-            (previous
+          const intervals = enrichIntervals(
+            previous
               ? (JSON.parse(previous.result_json) as ResultInput).intervals
-              : undefined);
+              : undefined,
+            fit.get(activity.id)?.intervals,
+          );
           if (intervals?.length) activity.result.intervals = intervals;
           validateResult(activity.result);
           db.prepare(
@@ -516,23 +556,41 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
             timestamp,
           );
         }
-        for (const [id, intervals] of fit) {
+        for (const [id, details] of fit) {
           const record = db
-            .prepare("SELECT * FROM garmin_activities WHERE user_id=? AND id=?")
+            .prepare(
+              `SELECT ${ACTIVITY_COLUMNS} FROM garmin_activities WHERE user_id=? AND id=?`,
+            )
             .get(userId, id) as unknown as ActivityRow | undefined;
           if (!record) continue;
           const result = JSON.parse(record.result_json) as ResultInput;
-          if (intervals?.length) result.intervals = intervals;
+          const intervals = enrichIntervals(
+            result.intervals,
+            details?.intervals,
+          );
+          if (intervals.length) result.intervals = intervals;
+          const cache =
+            details === undefined
+              ? null
+              : JSON.stringify(validateGarminDetails(details));
           db.prepare(
-            "UPDATE garmin_activities SET result_json=?,fit_checked_at=? WHERE user_id=? AND id=?",
-          ).run(JSON.stringify(result), timestamp, userId, id);
-          if (intervals?.length && record.matched_workout_id) {
+            "UPDATE garmin_activities SET result_json=?,fit_checked_at=?,fit_details_version=1,details_json=COALESCE(?,details_json) WHERE user_id=? AND id=?",
+          ).run(JSON.stringify(result), timestamp, cache, userId, id);
+          if (details?.intervals.length && record.matched_workout_id) {
             const workout = store.workout(userId, record.matched_workout_id);
             if (
               workout?.result?.source === "garmin" &&
-              workout.result.garmin_activity_id === id &&
-              !workout.result.intervals?.length
+              workout.result.garmin_activity_id === id
             ) {
+              const enriched = enrichIntervals(
+                workout.result.intervals,
+                details.intervals,
+              );
+              if (
+                JSON.stringify(enriched) ===
+                JSON.stringify(workout.result.intervals)
+              )
+                continue;
               const {
                 id: _id,
                 updated_at: _updated,
@@ -541,7 +599,9 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
               db.prepare(
                 "UPDATE workout_results SET result_json=?,updated_at=? WHERE workout_id=?",
               ).run(
-                JSON.stringify(validateResult({ ...existing, intervals })),
+                JSON.stringify(
+                  validateResult({ ...existing, intervals: enriched }),
+                ),
                 timestamp,
                 workout.id,
               );
@@ -654,5 +714,39 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
     tokens.clear();
     vault.close();
   }
-  return { overview, connect, disconnect, sync, attach, saveUnplanned, close };
+  function details(
+    userId: string,
+    workoutId: string,
+  ): GarminActivityDetails | null {
+    const workout = store.workout(userId, workoutId);
+    if (
+      !workout?.result ||
+      workout.result.source !== "garmin" ||
+      !workout.result.garmin_activity_id
+    )
+      return null;
+    const row = db
+      .prepare(
+        "SELECT details_json FROM garmin_activities WHERE user_id=? AND matched_workout_id=? AND id=?",
+      )
+      .get(userId, workoutId, workout.result.garmin_activity_id) as
+      | { details_json: string | null }
+      | undefined;
+    if (!row?.details_json) return null;
+    try {
+      return validateGarminDetails(JSON.parse(row.details_json));
+    } catch {
+      return null;
+    }
+  }
+  return {
+    overview,
+    connect,
+    disconnect,
+    sync,
+    attach,
+    saveUnplanned,
+    details,
+    close,
+  };
 }

@@ -57,6 +57,36 @@ export interface ResultInterval {
   average_pace?: string;
   avg_hr?: number;
   max_hr?: number;
+  /** Elapsed offsets include pauses; duration_sec remains the active timer time. */
+  start_offset_sec?: number;
+  end_offset_sec?: number;
+  elapsed_sec?: number;
+  /** Running cadence is normalized to steps per minute. */
+  avg_cadence?: number;
+  max_cadence?: number;
+  avg_power_w?: number;
+  max_power_w?: number;
+  ascent_m?: number;
+  descent_m?: number;
+  avg_altitude_m?: number;
+  min_altitude_m?: number;
+  max_altitude_m?: number;
+}
+export interface GarminSample {
+  elapsed_sec: number;
+  distance_m?: number;
+  heart_rate?: number;
+  speed_mps?: number;
+  cadence?: number;
+  power_w?: number;
+  altitude_m?: number;
+}
+/** Recorded measurements only; no GPS positions or source archive are retained. */
+export interface GarminActivityDetails {
+  version: 1;
+  intervals: ResultInterval[];
+  samples: GarminSample[];
+  recorded_samples: number;
 }
 export interface ResultInput {
   distance_km?: number;
@@ -137,6 +167,7 @@ export interface ExportData {
     status: WorkoutStatus;
     planned: WorkoutInput;
     actual: WorkoutResult | null;
+    garmin_details?: GarminActivityDetails;
     attachments: Attachment[];
     history: WorkoutHistory[];
   }[];

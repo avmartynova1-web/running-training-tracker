@@ -735,6 +735,7 @@ export default function App() {
         <WorkoutEditor
           key={editing.workout?.id || editing.date}
           editing={editing}
+          garminSyncVersion={garmin.overview?.connection.last_sync_at ?? undefined}
           close={() => setEditing(null)}
           onSaved={(workout, message) => {
             saved(workout, message);
@@ -2168,11 +2169,13 @@ function Settings({
 
 function WorkoutEditor({
   editing,
+  garminSyncVersion,
   close,
   onSaved,
   onDeleted,
 }: {
   editing: Editing;
+  garminSyncVersion?: string;
   close(): void;
   onSaved(workout: Workout, message: string): void;
   onDeleted(id: string): void;
@@ -2911,7 +2914,11 @@ function WorkoutEditor({
                       </span>
                     </div>
                   )}
-                  <GarminResultDetails result={workout.result} />
+                  <GarminResultDetails
+                    result={workout.result}
+                    workoutId={workout.id}
+                    syncVersion={garminSyncVersion}
+                  />
                   <ScreenshotImport
                     onApply={applyScreenshot}
                     disabled={busy}
