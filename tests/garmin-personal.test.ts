@@ -66,6 +66,58 @@ test("Original-file download accepts Garmin x-zip media type and decodes actual 
   assert.equal(intervals?.[0].duration_sec, 120);
 });
 
+test("Detailed original-file API returns only normalized real samples and retains the intervals compatibility adapter", async () => {
+  const encoder = new Encoder(),
+    start = new Date("2026-01-02T08:00:00Z");
+  encoder.onMesg(Profile.MesgNum.SESSION, {
+    startTime: start,
+    sport: "running",
+  } as Mesg);
+  encoder.onMesg(Profile.MesgNum.RECORD, {
+    timestamp: start,
+    speed: 3,
+    heartRate: 140,
+    cadence: 85,
+    fractionalCadence: 0.5,
+    positionLat: 123456789,
+  } as Mesg);
+  encoder.onMesg(Profile.MesgNum.LAP, {
+    messageIndex: 0,
+    startTime: start,
+    timestamp: new Date(start.getTime() + 120000),
+    totalTimerTime: 120,
+    totalDistance: 400,
+  } as Mesg);
+  const bytes = zipSync({ "activity.fit": encoder.close() });
+  let requests = 0;
+  const client = new GarminPersonalClient(
+    fetcher((_url, init) => {
+      requests++;
+      assert.equal(
+        new Headers(init.headers).get("Authorization"),
+        `Bearer ${jwt()}`,
+      );
+      return new Response(bytes);
+    }),
+  );
+  const details = await client.details(
+    jwt(),
+    "12345",
+    new AbortController().signal,
+  );
+  assert.equal(details?.recorded_samples, 1);
+  assert.deepEqual(details?.samples, [
+    { elapsed_sec: 0, speed_mps: 3, heart_rate: 140, cadence: 171 },
+  ]);
+  assert.equal(details?.intervals[0].end_offset_sec, 120);
+  assert.ok(!JSON.stringify(details).includes("positionLat"));
+  assert.deepEqual(
+    await client.intervals(jwt(), "12345", new AbortController().signal),
+    details?.intervals,
+  );
+  assert.equal(requests, 2);
+});
+
 test("Garmin vault persists a private server key, randomizes ciphertext, authenticates ownership and rejects tampering", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "garmin-vault-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

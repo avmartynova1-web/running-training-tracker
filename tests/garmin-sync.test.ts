@@ -444,7 +444,7 @@ test("The twenty-file FIT queue continues outside the overlap window and enriche
     f.service
       .overview(user)
       .activities.find((item) => item.id === "21")
-      ?.match_reason?.includes("Интервалы ещё не проверены"),
+      ?.match_reason?.includes("Подробные данные FIT"),
   );
   const workoutId = f.store.createWorkout(user, {
     date: "2026-10-09",
@@ -903,4 +903,263 @@ test("A deleted standalone Garmin workout is never resurrected or duplicated by 
       .get(user)!.n,
     1,
   );
+});
+
+test("Old checked FIT upgrades outside the overlap window, caches versioned samples separately and enriches missing interval fields without replacing saved facts", async (t) => {
+  const f = fixture(t),
+    user = f.users[0];
+  const workoutId = f.store.createWorkout(user, {
+    date: "2026-10-10",
+    type: "intervals",
+    title: "Original plan",
+    distance_km: 5,
+  });
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  const {
+    id: _id,
+    updated_at: _updated,
+    ...existing
+  } = f.store.workout(user, workoutId)!.result!;
+  const oldInterval = {
+    index: 1,
+    kind: "work",
+    duration_sec: 135,
+    distance_m: 500,
+    avg_hr: 150,
+  };
+  const saved = {
+    ...existing,
+    intervals: [oldInterval],
+    distance_km: 5.4,
+    comment: "Manual summary",
+    rpe: 4,
+    fully_completed: false,
+  };
+  f.store.db
+    .prepare("UPDATE workout_results SET result_json=? WHERE workout_id=?")
+    .run(JSON.stringify(saved), workoutId);
+  f.store.db
+    .prepare("UPDATE workouts SET status='partially_completed' WHERE id=?")
+    .run(workoutId);
+  f.store.db
+    .prepare(
+      "UPDATE garmin_activities SET fit_details_version=0,result_json=?,details_json=NULL WHERE user_id=? AND id='123'",
+    )
+    .run(JSON.stringify({ ...existing, intervals: [oldInterval] }), user);
+  assert.ok(
+    f.store.db
+      .prepare(
+        "SELECT fit_checked_at FROM garmin_activities WHERE user_id=? AND id='123'",
+      )
+      .get(user)!.fit_checked_at,
+  );
+  const encoder = new Encoder(),
+    start = new Date("2026-10-10T07:00:00Z");
+  encoder.onMesg(Profile.MesgNum.SESSION, {
+    startTime: start,
+    sport: "running",
+  } as Mesg);
+  for (const seconds of [0, 30, 120])
+    encoder.onMesg(Profile.MesgNum.RECORD, {
+      timestamp: new Date(start.getTime() + seconds * 1000),
+      distance: seconds * 4,
+      heartRate: 160,
+      cadence: 85,
+      fractionalCadence: 0.5,
+      power: 250,
+      enhancedAltitude: 100,
+    } as Mesg);
+  encoder.onMesg(Profile.MesgNum.LAP, {
+    messageIndex: 0,
+    startTime: start,
+    timestamp: new Date(start.getTime() + 150000),
+    intensity: "active",
+    totalDistance: 500,
+    totalTimerTime: 120,
+    totalElapsedTime: 150,
+    avgHeartRate: 160,
+    avgCadence: 85,
+    avgFractionalCadence: 0.5,
+    avgPower: 250,
+  } as Mesg);
+  const body = zipSync({ "activity.fit": encoder.close() });
+  f.custom((url) =>
+    url.includes("download-service") ? new Response(body) : undefined,
+  );
+  f.rows([]);
+  f.advance(8 * 86400000);
+  await f.service.sync(user);
+  const stored = f.store.db
+    .prepare(
+      "SELECT result_json,details_json,fit_details_version FROM garmin_activities WHERE user_id=? AND id='123'",
+    )
+    .get(user)!;
+  assert.equal(stored.fit_details_version, 1);
+  assert.ok(!String(stored.result_json).includes('"samples"'));
+  assert.ok(!JSON.stringify(f.service.overview(user)).includes('"samples"'));
+  const details = f.service.details(user, workoutId)!;
+  assert.equal(details.version, 1);
+  assert.equal(details.recorded_samples, 3);
+  assert.equal(details.samples.length, 3);
+  assert.equal(details.intervals[0].avg_cadence, 171);
+  assert.equal(details.intervals[0].elapsed_sec, 150);
+  const result = f.store.workout(user, workoutId)!.result!;
+  assert.equal(result.distance_km, 5.4);
+  assert.equal(result.comment, "Manual summary");
+  assert.equal(result.rpe, 4);
+  assert.equal(result.fully_completed, false);
+  assert.equal(result.intervals?.[0].duration_sec, 135);
+  assert.equal(result.intervals?.[0].avg_hr, 150);
+  assert.equal(result.intervals?.[0].avg_cadence, 171);
+  assert.equal(result.intervals?.[0].avg_power_w, 250);
+  assert.equal(result.intervals?.[0].end_offset_sec, 150);
+  assert.equal(f.store.workout(user, workoutId)?.status, "partially_completed");
+  const downloads = f.calls.filter((url) =>
+    url.includes("download-service"),
+  ).length;
+  f.advance();
+  await f.service.sync(user);
+  assert.equal(
+    f.calls.filter((url) => url.includes("download-service")).length,
+    downloads,
+  );
+});
+
+test("Detailed cache access checks ownership, source provenance and deletion and rejects injected GPS/invalid cache", async (t) => {
+  const f = fixture(t),
+    [user, other] = f.users;
+  const workoutId = f.store.createWorkout(user, {
+    date: "2026-10-10",
+    type: "easy",
+    title: "Owned",
+  });
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  const cache = {
+    version: 1,
+    intervals: [],
+    samples: [{ elapsed_sec: 0, heart_rate: 140 }],
+    recorded_samples: 1,
+  };
+  const updateCache = (value: unknown) =>
+    f.store.db
+      .prepare(
+        "UPDATE garmin_activities SET details_json=? WHERE user_id=? AND id='123'",
+      )
+      .run(JSON.stringify(value), user);
+  updateCache(cache);
+  assert.deepEqual(f.service.details(user, workoutId), cache);
+  assert.equal(f.service.details(other, workoutId), null);
+  assert.equal(f.service.details(user, "missing"), null);
+  updateCache({ ...cache, samples: [{ elapsed_sec: 0, positionLat: 55 }] });
+  assert.equal(f.service.details(user, workoutId), null);
+  updateCache({ ...cache, samples: [{ elapsed_sec: 0 }, { elapsed_sec: 0 }] });
+  assert.equal(f.service.details(user, workoutId), null);
+  updateCache(cache);
+  const {
+    id: _id,
+    updated_at: _updated,
+    ...saved
+  } = f.store.workout(user, workoutId)!.result!;
+  f.store.db
+    .prepare("UPDATE workout_results SET result_json=? WHERE workout_id=?")
+    .run(JSON.stringify({ ...saved, source: "manual" }), workoutId);
+  assert.equal(f.service.details(user, workoutId), null);
+  f.store.db
+    .prepare("UPDATE workout_results SET result_json=? WHERE workout_id=?")
+    .run(
+      JSON.stringify({ ...saved, garmin_activity_id: "different" }),
+      workoutId,
+    );
+  assert.equal(f.service.details(user, workoutId), null);
+  f.store.db
+    .prepare("UPDATE workout_results SET result_json=? WHERE workout_id=?")
+    .run(JSON.stringify(saved), workoutId);
+  f.store.db
+    .prepare("UPDATE workouts SET deleted_at=? WHERE id=?")
+    .run("2026-10-10T13:00:00Z", workoutId);
+  assert.equal(f.service.details(user, workoutId), null);
+});
+
+test("Unavailable FIT preserves existing intervals and transient failures do not mark the details version complete", async (t) => {
+  const f = fixture(t),
+    user = f.users[0];
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  const record = f.service.overview(user).activities[0];
+  const intervals = [{ index: 1, kind: "lap", duration_sec: 120 }];
+  f.store.db
+    .prepare(
+      "UPDATE garmin_activities SET result_json=?,fit_details_version=0 WHERE user_id=? AND id='123'",
+    )
+    .run(JSON.stringify({ ...record.result, intervals }), user);
+  f.custom((url) =>
+    url.includes("download-service")
+      ? new Response("", { status: 503 })
+      : undefined,
+  );
+  f.advance();
+  await f.service.sync(user);
+  assert.equal(
+    f.store.db
+      .prepare(
+        "SELECT fit_details_version FROM garmin_activities WHERE user_id=? AND id='123'",
+      )
+      .get(user)!.fit_details_version,
+    0,
+  );
+  assert.deepEqual(
+    f.service.overview(user).activities[0].result.intervals,
+    intervals,
+  );
+  f.custom(undefined);
+  f.advance();
+  await f.service.sync(user);
+  assert.equal(
+    f.store.db
+      .prepare(
+        "SELECT fit_details_version FROM garmin_activities WHERE user_id=? AND id='123'",
+      )
+      .get(user)!.fit_details_version,
+    1,
+  );
+  assert.deepEqual(
+    f.service.overview(user).activities[0].result.intervals,
+    intervals,
+  );
+});
+
+test("Recent missing FIT is retried at most daily and cached details stop subsequent retries", async (t) => {
+  const f = fixture(t),
+    user = f.users[0];
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  const id = f.service.saveUnplanned(user, "123").activities[0]
+    .matched_workout_id!;
+  assert.equal(f.service.details(user, id), null);
+  const count = () =>
+    f.calls.filter((url) => url.includes("download-service")).length;
+  assert.equal(count(), 1);
+  f.advance(23 * 3600000);
+  await f.service.sync(user);
+  assert.equal(count(), 1);
+  const encoder = new Encoder();
+  encoder.onMesg(Profile.MesgNum.LAP, {
+    messageIndex: 0,
+    intensity: "active",
+    totalDistance: 500,
+    totalTimerTime: 120,
+  } as Mesg);
+  const body = zipSync({ "late.fit": encoder.close() });
+  f.custom((url) =>
+    url.includes("download-service") ? new Response(body) : undefined,
+  );
+  f.advance(3600001);
+  await f.service.sync(user);
+  assert.equal(count(), 2);
+  assert.equal(f.service.details(user, id)?.intervals[0].distance_m, 500);
+  f.advance(86400001);
+  await f.service.sync(user);
+  assert.equal(count(), 2);
 });

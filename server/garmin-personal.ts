@@ -11,10 +11,14 @@ import {
   chmodSync,
 } from "node:fs";
 import { resolve } from "node:path";
-import type { GarminActivity, GarminWellnessDay } from "../shared/garmin.js";
+import type {
+  GarminActivity,
+  GarminActivityDetails,
+  GarminWellnessDay,
+} from "../shared/garmin.js";
 import type { ResultInput, ResultInterval } from "../shared/model.js";
 import { isDate } from "../shared/validation.js";
-import { decodeGarminFit, GarminFitError } from "./garmin-fit.js";
+import { decodeGarminDetails, GarminFitError } from "./garmin-fit.js";
 
 export type GarminErrorCode =
   | "cooldown"
@@ -496,11 +500,11 @@ export class GarminPersonalClient {
     }
     return [...found.values()];
   }
-  async intervals(
+  async details(
     token: string,
     id: string,
     signal: AbortSignal,
-  ): Promise<ResultInterval[] | undefined> {
+  ): Promise<GarminActivityDetails | undefined> {
     let bytes: Uint8Array | null;
     try {
       bytes = await this.raw(
@@ -524,8 +528,7 @@ export class GarminPersonalClient {
         if (signal.aborted) abortDecode();
       });
       // The decoder has its own CPU timeout; abandoning optional enrichment must not wait for it.
-      const result = await Promise.race([decodeGarminFit(bytes), cancelled]);
-      return result.length ? result : undefined;
+      return await Promise.race([decodeGarminDetails(bytes), cancelled]);
     } catch (error) {
       if (error instanceof GarminError) throw error;
       if (
@@ -537,6 +540,14 @@ export class GarminPersonalClient {
     } finally {
       if (abortDecode) signal.removeEventListener("abort", abortDecode);
     }
+  }
+  async intervals(
+    token: string,
+    id: string,
+    signal: AbortSignal,
+  ): Promise<ResultInterval[] | undefined> {
+    const details = await this.details(token, id, signal);
+    return details?.intervals.length ? details.intervals : undefined;
   }
   async wellness(
     token: string,

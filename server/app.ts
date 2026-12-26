@@ -451,6 +451,11 @@ export function createApp(options: AppOptions = {}) {
     res.json({ workout: requiredWorkout(req) });
   });
 
+  app.get("/api/workouts/:id/garmin-details", (req, res) => {
+    const workout = requiredWorkout(req);
+    res.json({ details: garmin.details(workout.user_id, workout.id) });
+  });
+
   app.post("/api/workouts", (req, res) => {
     const user = owner(req);
     const input = validation(() => validateWorkout(req.body));
@@ -834,16 +839,20 @@ export function createApp(options: AppOptions = {}) {
       athlete: user.username,
       period: { from: from ?? null, to: to ?? null },
       plans,
-      workouts: workouts.map((workout) => ({
-        id: workout.id,
-        plan_id: workout.plan_id,
-        is_unplanned: workout.is_unplanned ?? false,
-        status: workout.status,
-        planned: plannedFrom(workout),
-        actual: workout.result,
-        attachments: workout.attachments,
-        history: workout.history,
-      })),
+      workouts: workouts.map((workout) => {
+        const details = garmin.details(user.id, workout.id);
+        return {
+          id: workout.id,
+          plan_id: workout.plan_id,
+          is_unplanned: workout.is_unplanned ?? false,
+          status: workout.status,
+          planned: plannedFrom(workout),
+          actual: workout.result,
+          ...(details ? { garmin_details: details } : {}),
+          attachments: workout.attachments,
+          history: workout.history,
+        };
+      }),
     };
     res.json(result);
   });

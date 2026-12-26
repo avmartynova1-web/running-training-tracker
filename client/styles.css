@@ -2171,6 +2171,199 @@ a {
 .garmin-interval-scroll tbody tr:last-child > * {
   border-bottom: 0;
 }
+.garmin-activity-details {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+}
+.garmin-details-content {
+  min-width: 0;
+  padding-top: 12px;
+}
+.garmin-interval-picker {
+  max-width: 320px;
+  margin-bottom: 16px;
+}
+.garmin-interval-picker select {
+  min-height: 44px;
+}
+.garmin-lap-metrics,
+.garmin-point-readout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  margin: 0 0 18px;
+}
+.garmin-lap-metrics > div,
+.garmin-point-readout > div {
+  min-width: 0;
+}
+.garmin-lap-metrics dt,
+.garmin-point-readout dt {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 3px;
+}
+.garmin-lap-metrics dd,
+.garmin-point-readout dd {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.garmin-details-count,
+.garmin-chart-window {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.garmin-chart-window {
+  color: var(--ink);
+  font-weight: 500;
+}
+.garmin-recorded-chart {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin: 19px 0;
+  min-width: 0;
+}
+.garmin-chart-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.garmin-chart-heading h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.garmin-chart-heading > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.garmin-chart-frame {
+  min-width: 0;
+}
+.garmin-chart-frame svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.garmin-chart-frame text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.garmin-chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.garmin-chart-description,
+.garmin-chart-axis {
+  margin: 8px 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.garmin-chart-axis {
+  text-align: center;
+  margin-top: 0;
+}
+.garmin-series-line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.garmin-series-point {
+  fill: var(--primary);
+}
+.garmin-chart-cursor {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.garmin-series-selection {
+  stroke: var(--primary);
+  fill: var(--surface);
+  stroke-width: 2;
+}
+.garmin-recorded-chart-heart .garmin-series-line,
+.garmin-recorded-chart-heart .garmin-series-selection {
+  stroke: var(--purple);
+}
+.garmin-recorded-chart-heart .garmin-series-point {
+  fill: var(--purple);
+}
+.garmin-chart-empty {
+  background: var(--surface-quiet);
+  color: var(--muted);
+  padding: 16px;
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 12px 0;
+}
+.garmin-point-inspector {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.garmin-point-inspector > label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.garmin-point-inspector > input {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  accent-color: var(--primary);
+}
+.garmin-point-readout {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.garmin-details-loading {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 15px 0;
+}
+.garmin-details-loading > div {
+  height: 75px;
+  background: var(--surface-quiet);
+  margin-top: 16px;
+}
+.garmin-details-loading > div:last-child {
+  height: 45px;
+  width: 75%;
+}
+.garmin-details-error {
+  margin: 15px 0;
+}
+.garmin-details-error > p {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .garmin-interval-picker {
+    max-width: 100%;
+  }
+  .garmin-interval-picker select {
+    font-size: 16px;
+  }
+  .garmin-point-readout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 700px) {
   .garmin-heading {
     display: grid;
