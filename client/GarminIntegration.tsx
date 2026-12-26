@@ -21,6 +21,7 @@ type Operation =
   | "connect"
   | "disconnect"
   | "attach"
+  | "save-unplanned"
   | null;
 
 async function requestOverview(
@@ -175,9 +176,11 @@ export function useGarminIntegration(
           ? "Garmin отключён."
           : kind === "attach"
             ? "Активность записана в результат тренировки."
-            : kind === "connect"
-              ? "Ключ сохранён."
-              : "Состояние Garmin обновлено.",
+            : kind === "save-unplanned"
+              ? "Пробежка сохранена без плана и добавлена в календарь на дату активности."
+              : kind === "connect"
+                ? "Ключ сохранён."
+                : "Состояние Garmin обновлено.",
       );
       if (kind !== "disconnect") await onChanged.current();
       return true;
@@ -189,6 +192,12 @@ export function useGarminIntegration(
             : "Не удалось выполнить действие. Попробуйте позже.",
         );
         await refreshAfterFailure(current, controller);
+        if (
+          (kind === "save-unplanned" || kind === "attach") &&
+          generation.current === current &&
+          !controller.signal.aborted
+        )
+          await onChanged.current();
       }
       return false;
     } finally {
@@ -248,6 +257,13 @@ export function useGarminIntegration(
         `/activities/${encodeURIComponent(activityId)}/attach`,
         "POST",
         { workout_id: workoutId },
+      ),
+    saveUnplanned: (activityId: string) =>
+      perform(
+        "save-unplanned",
+        `/activities/${encodeURIComponent(activityId)}/save-unplanned`,
+        "POST",
+        {},
       ),
     reload,
   };
@@ -485,6 +501,12 @@ export function GarminIntegration({
           Загружаем состояние Garmin…
         </p>
       )}
+      {model.operation === "save-unplanned" && (
+        <p className="garmin-feedback" role="status">
+          <LoaderCircle className="spin" size={16} />
+          Сохраняем пробежку в календарь…
+        </p>
+      )}
       {(model.error || connection?.error) && (
         <p className="garmin-error" role="alert">
           {model.error || connection?.error}
@@ -512,8 +534,8 @@ export function GarminIntegration({
             Активности без тренировки <span>{pending.length}</span>
           </h3>
           <p className="garmin-helper">
-            Выберите тренировку без результата. Активность будет записана как её
-            фактический результат, план останется прежним.
+            Сохраните пробежку в календарь без плана или привяжите к
+            существующей тренировке без результата.
           </p>
           {pending.length ? (
             <div className="garmin-activity-list">
@@ -524,13 +546,14 @@ export function GarminIntegration({
                   workouts={workouts}
                   busy={busy}
                   onAttach={model.attach}
+                  onSaveUnplanned={model.saveUnplanned}
                 />
               ))}
             </div>
           ) : (
             <p className="garmin-empty">
               {connection?.connected
-                ? "Нет активностей, которым нужно выбрать тренировку."
+                ? "Нет пробежек, ожидающих сохранения."
                 : "После подключения здесь появятся активности без однозначного совпадения с планом."}
             </p>
           )}
@@ -593,17 +616,20 @@ function PendingActivity({
   workouts,
   busy,
   onAttach,
+  onSaveUnplanned,
 }: {
   activity: GarminActivity;
   workouts: Workout[];
   busy: boolean;
   onAttach(activityId: string, workoutId: string): Promise<boolean>;
+  onSaveUnplanned(activityId: string): Promise<boolean>;
 }) {
   const [workoutId, setWorkoutId] = useState("");
   const id = useId();
   const eligible = workouts
     .filter(
       (workout) =>
+        !workout.is_unplanned &&
         !workout.result &&
         (workout.status === "planned" || workout.status === "rescheduled"),
     )
@@ -638,42 +664,46 @@ function PendingActivity({
           <p className="garmin-match-reason">{activity.match_reason}</p>
         )}
       </div>
-      {eligible.length ? (
-        <div className="garmin-attach">
-          <label htmlFor={id}>
-            Тренировка для активности «{activity.name}»
-          </label>
-          <select
-            id={id}
-            value={workoutId}
-            disabled={busy}
-            onChange={(event) => setWorkoutId(event.target.value)}
-          >
-            <option value="">Выберите тренировку</option>
-            {eligible.map((workout) => (
-              <option key={workout.id} value={workout.id}>
-                {dateLabel(workout.date)} · {workout.title}
-              </option>
-            ))}
-          </select>
-          <button
-            className="button button-secondary"
-            type="button"
-            disabled={
-              busy || !eligible.some((workout) => workout.id === workoutId)
-            }
-            onClick={() => void onAttach(activity.id, workoutId)}
-          >
-            <Link2 size={16} />
-            Привязать к тренировке
-          </button>
-        </div>
-      ) : (
-        <p className="garmin-helper">
-          Сначала добавьте в календарь тренировку без результата, затем выберите
-          её здесь.
-        </p>
-      )}
+      <div className="garmin-pending-actions">
+        <button
+          className="button button-primary garmin-save-unplanned"
+          type="button"
+          disabled={busy}
+          onClick={() => void onSaveUnplanned(activity.id)}
+        >
+          <Check size={16} />
+          Сохранить без плана
+        </button>
+        {eligible.length > 0 && (
+          <div className="garmin-attach">
+            <label htmlFor={id}>Или привяжите к плановой тренировке</label>
+            <select
+              id={id}
+              value={workoutId}
+              disabled={busy}
+              onChange={(event) => setWorkoutId(event.target.value)}
+            >
+              <option value="">Выберите тренировку</option>
+              {eligible.map((workout) => (
+                <option key={workout.id} value={workout.id}>
+                  {dateLabel(workout.date)} · {workout.title}
+                </option>
+              ))}
+            </select>
+            <button
+              className="button button-secondary"
+              type="button"
+              disabled={
+                busy || !eligible.some((workout) => workout.id === workoutId)
+              }
+              onClick={() => void onAttach(activity.id, workoutId)}
+            >
+              <Link2 size={16} />
+              Привязать к тренировке
+            </button>
+          </div>
+        )}
+      </div>
     </article>
   );
 }

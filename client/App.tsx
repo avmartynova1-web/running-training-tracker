@@ -227,6 +227,21 @@ function Status({ status }: { status: WorkoutStatus }) {
     </span>
   );
 }
+function UnplannedBadge({ workout }: { workout: Workout }) {
+  return workout.is_unplanned ? (
+    <span className="unplanned-badge">Без плана</span>
+  ) : null;
+}
+function actualSummary(workout: Workout) {
+  const result = workout.result;
+  return [
+    result?.distance_km !== undefined ? `${number(result.distance_km)} км` : "",
+    result?.duration_sec !== undefined ? duration(result.duration_sec) : "",
+    result?.average_pace ? `${result.average_pace} /км` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 function Metric({
   label,
   value,
@@ -376,7 +391,11 @@ export default function App() {
     }
   }
   function openWorkout(workout: Workout, tab: EditTab = "plan") {
-    setEditing({ workout, date: workout.date, tab });
+    setEditing({
+      workout,
+      date: workout.date,
+      tab: workout.is_unplanned && tab === "plan" ? "result" : tab,
+    });
   }
 
   if (booting)
@@ -535,27 +554,30 @@ export default function App() {
                       ? nextToday.title
                       : "Сегодня — ваш собственный ритм"}
                   </h2>
+                  {nextToday && <UnplannedBadge workout={nextToday} />}
                   <p>
                     {nextToday
-                      ? [
-                          nextToday.distance_km
-                            ? `${number(nextToday.distance_km)} км`
-                            : "",
-                          nextToday.duration_min
-                            ? `${number(nextToday.duration_min)} мин`
-                            : "",
-                          nextToday.heart_rate_zone
-                            ? `Зона ${nextToday.heart_rate_zone}`
-                            : "",
-                          nextToday.target_pace
-                            ? `${nextToday.target_pace} /км`
-                            : "",
-                          todays.length > 1
-                            ? `Всего тренировок: ${todays.length}`
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || types[nextToday.type]
+                      ? nextToday.is_unplanned
+                        ? actualSummary(nextToday)
+                        : [
+                            nextToday.distance_km
+                              ? `${number(nextToday.distance_km)} км`
+                              : "",
+                            nextToday.duration_min
+                              ? `${number(nextToday.duration_min)} мин`
+                              : "",
+                            nextToday.heart_rate_zone
+                              ? `Зона ${nextToday.heart_rate_zone}`
+                              : "",
+                            nextToday.target_pace
+                              ? `${nextToday.target_pace} /км`
+                              : "",
+                            todays.length > 1
+                              ? `Всего тренировок: ${todays.length}`
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || types[nextToday.type]
                       : "Тренировок в плане нет. Отдохните или добавьте пробежку."}
                   </p>
                 </div>
@@ -596,14 +618,18 @@ export default function App() {
                   value={number(monthStats.distance_km)}
                   unit="км"
                   icon={Footprints}
-                  detail={`План: ${number(monthStats.planned_distance_km)} км`}
+                  detail={
+                    monthStats.planned_total
+                      ? `План: ${number(monthStats.planned_distance_km)} км`
+                      : "План не задан"
+                  }
                 />
                 <Metric
                   label="Тренировки"
                   value={`${monthStats.completed}`}
                   unit={`/ ${monthStats.total}`}
                   icon={CheckCircle2}
-                  detail="Выполнено / в плане"
+                  detail={`Выполнено / всего${monthStats.unplanned ? ` · Без плана: ${monthStats.unplanned}` : ""}`}
                 />
                 <Metric
                   label="Время бега"
@@ -613,13 +639,17 @@ export default function App() {
                 />
                 <Metric
                   label="Выполнение плана"
-                  value={number(monthStats.completion_percent, 0)}
-                  unit="%"
+                  value={
+                    monthStats.planned_total
+                      ? number(monthStats.completion_percent, 0)
+                      : "Нет плана"
+                  }
+                  unit={monthStats.planned_total ? "%" : undefined}
                   icon={Target}
                   detail={
-                    monthStats.total
-                      ? `${monthStats.partial} частично · ${monthStats.skipped} пропущено`
-                      : "Добавьте первую тренировку"
+                    monthStats.planned_total
+                      ? `${monthStats.planned_completed} из ${monthStats.planned_total} по плану`
+                      : "Пробежки без плана учитываются в общем объёме"
                   }
                 />
               </div>
@@ -1191,23 +1221,26 @@ function Calendar({
                         {workout.title}
                       </span>
                       <span className="workout-description">
-                        {[
-                          workout.distance_km
-                            ? `${number(workout.distance_km)} км`
-                            : "",
-                          workout.duration_min
-                            ? `${number(workout.duration_min)} мин`
-                            : "",
-                          workout.heart_rate_zone
-                            ? `Z${workout.heart_rate_zone}`
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || types[workout.type]}
+                        {workout.is_unplanned
+                          ? actualSummary(workout)
+                          : [
+                              workout.distance_km
+                                ? `${number(workout.distance_km)} км`
+                                : "",
+                              workout.duration_min
+                                ? `${number(workout.duration_min)} мин`
+                                : "",
+                              workout.heart_rate_zone
+                                ? `Z${workout.heart_rate_zone}`
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || types[workout.type]}
                       </span>
                       <span className="workout-mini-status">
                         {statusNames[workout.status]}
                       </span>
+                      <UnplannedBadge workout={workout} />
                     </button>
                   ))}
                 </div>
@@ -1278,24 +1311,27 @@ function Calendar({
               </span>
               <span>
                 <small>
-                  {types[workout.type]}
+                  {workout.is_unplanned ? "Пробежка" : types[workout.type]}
                   {agendaMode === "week" ? ` · ${dateLabel(workout.date)}` : ""}
                 </small>
                 <strong>{workout.title}</strong>
+                <UnplannedBadge workout={workout} />
                 <span className="agenda-details">
-                  {[
-                    workout.distance_km
-                      ? `${number(workout.distance_km)} км`
-                      : "",
-                    workout.duration_min
-                      ? `${number(workout.duration_min)} мин`
-                      : "",
-                    workout.heart_rate_zone
-                      ? `Z${workout.heart_rate_zone}`
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {workout.is_unplanned
+                    ? actualSummary(workout)
+                    : [
+                        workout.distance_km
+                          ? `${number(workout.distance_km)} км`
+                          : "",
+                        workout.duration_min
+                          ? `${number(workout.duration_min)} мин`
+                          : "",
+                        workout.heart_rate_zone
+                          ? `Z${workout.heart_rate_zone}`
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                 </span>
                 <Status status={workout.status} />
               </span>
@@ -1406,6 +1442,16 @@ function Statistics({
       (!range.to || w.date <= range.to),
   );
   const stats = calculateStats(filtered);
+  const plannedOnly = filtered.filter((workout) => !workout.is_unplanned);
+  const plannedWeeks = new Set(
+    plannedOnly.map((workout) => monday(workout.date)),
+  );
+  const plannedPartial = plannedOnly.filter(
+    (workout) => workout.status === "partially_completed",
+  ).length;
+  const plannedSkipped = plannedOnly.filter(
+    (workout) => workout.status === "skipped",
+  ).length;
   const max = Math.max(
     1,
     ...stats.weeks.flatMap((week) => [week.planned_km, week.actual_km]),
@@ -1448,14 +1494,18 @@ function Statistics({
           label="Тренировки"
           value={String(stats.total)}
           icon={CalendarDays}
-          detail={`${stats.completed} выполнено · ${stats.planned} запланировано`}
+          detail={`${stats.completed} выполнено · ${stats.unplanned} без плана`}
         />
         <Metric
           label="Километраж"
           value={number(stats.distance_km)}
           unit="км"
           icon={Footprints}
-          detail={`План: ${number(stats.planned_distance_km)} км`}
+          detail={
+            stats.planned_total
+              ? `План: ${number(stats.planned_distance_km)} км`
+              : "План не задан"
+          }
         />
         <Metric
           label="Время бега"
@@ -1464,10 +1514,18 @@ function Statistics({
         />
         <Metric
           label="Выполнение плана"
-          value={number(stats.completion_percent, 0)}
-          unit="%"
+          value={
+            stats.planned_total
+              ? number(stats.completion_percent, 0)
+              : "Нет плана"
+          }
+          unit={stats.planned_total ? "%" : undefined}
           icon={Target}
-          detail={`${stats.partial} частично · ${stats.skipped} пропущено`}
+          detail={
+            stats.planned_total
+              ? `${stats.planned_completed} из ${stats.planned_total} по плану`
+              : "Внеплановые пробежки учитываются в общем объёме"
+          }
         />
         <Metric
           label="Средний темп"
@@ -1490,7 +1548,7 @@ function Statistics({
           detail="Субъективная сложность"
         />
         <Metric
-          label="Выполнено полностью"
+          label="Выполнено / всего"
           value={String(stats.completed)}
           unit={`/ ${stats.total}`}
           icon={CheckCircle2}
@@ -1532,7 +1590,11 @@ function Statistics({
                     </div>
                     <strong>
                       {number(week.actual_km)}
-                      <small> / {number(week.planned_km)} км</small>
+                      <small>
+                        {plannedWeeks.has(week.week)
+                          ? ` / ${number(week.planned_km)} км`
+                          : " км · без плана"}
+                      </small>
                     </strong>
                   </div>
                 </div>
@@ -1540,7 +1602,7 @@ function Statistics({
             </div>
           ) : (
             <Empty title="Первые километры впереди">
-              Добавьте план и запишите результат пробежки — здесь появится ваш
+              Сохраните пробежку или добавьте план — здесь появится ваш
               прогресс.
             </Empty>
           )}
@@ -1550,10 +1612,10 @@ function Statistics({
           <StadiumProgress stats={stats} variant="large" showHeading={false} />
           <div className="completion-list">
             {[
-              ["Выполнено", stats.completed, "completed"],
-              ["Частично", stats.partial, "partially_completed"],
+              ["Выполнено", stats.planned_completed, "completed"],
+              ["Частично", plannedPartial, "partially_completed"],
               ["В плане", stats.planned, "planned"],
-              ["Пропущено", stats.skipped, "skipped"],
+              ["Пропущено", plannedSkipped, "skipped"],
             ].map(([label, value, status]) => (
               <div key={String(label)}>
                 <span className={`status status-${status}`}>
@@ -2116,7 +2178,11 @@ function WorkoutEditor({
   onDeleted(id: string): void;
 }) {
   const [workout, setWorkout] = useState(editing.workout);
-  const [tab, setTab] = useState<EditTab>(editing.tab);
+  const [tab, setTab] = useState<EditTab>(
+    editing.workout?.is_unplanned && editing.tab === "plan"
+      ? "result"
+      : editing.tab,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [remove, setRemove] = useState(false);
@@ -2501,6 +2567,7 @@ function WorkoutEditor({
               <span className="dialog-date">{dateLabel(workout.date)}</span>
             )}
             {workout && <Status status={workout.status} />}
+            {workout && <UnplannedBadge workout={workout} />}
           </div>
           <button
             className="icon-button"
@@ -2520,22 +2587,24 @@ function WorkoutEditor({
             { id: "plan" as const, label: "План", icon: CalendarDays },
             { id: "result" as const, label: "Результат", icon: CheckCircle2 },
             { id: "files" as const, label: "Файлы и история", icon: Paperclip },
-          ].map(({ id, label, icon: Icon }) => (
-            <button
-              role="tab"
-              aria-selected={tab === id}
-              key={id}
-              className={tab === id ? "active" : ""}
-              disabled={!workout && id !== "plan"}
-              onClick={() => {
-                setTab(id);
-                setError("");
-              }}
-            >
-              <Icon size={16} />
-              {label}
-            </button>
-          ))}
+          ]
+            .filter(({ id }) => !workout?.is_unplanned || id !== "plan")
+            .map(({ id, label, icon: Icon }) => (
+              <button
+                role="tab"
+                aria-selected={tab === id}
+                key={id}
+                className={tab === id ? "active" : ""}
+                disabled={!workout && id !== "plan"}
+                onClick={() => {
+                  setTab(id);
+                  setError("");
+                }}
+              >
+                <Icon size={16} />
+                {label}
+              </button>
+            ))}
         </div>
         <div className="dialog-body">
           {error && <ErrorBox message={error} />}
@@ -2821,23 +2890,27 @@ function WorkoutEditor({
                   id="result-form"
                   onSubmit={(event) => void saveResult(event)}
                 >
-                  <div className="result-plan-note">
-                    <Flag size={19} />
-                    <span>
-                      <strong>В плане:</strong>{" "}
-                      {[
-                        workout.distance_km
-                          ? `${number(workout.distance_km)} км`
-                          : "",
-                        workout.duration_min
-                          ? `${number(workout.duration_min)} мин`
-                          : "",
-                        workout.target_pace ? `${workout.target_pace} /км` : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || workout.title}
-                    </span>
-                  </div>
+                  {!workout.is_unplanned && (
+                    <div className="result-plan-note">
+                      <Flag size={19} />
+                      <span>
+                        <strong>В плане:</strong>{" "}
+                        {[
+                          workout.distance_km
+                            ? `${number(workout.distance_km)} км`
+                            : "",
+                          workout.duration_min
+                            ? `${number(workout.duration_min)} мин`
+                            : "",
+                          workout.target_pace
+                            ? `${workout.target_pace} /км`
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || workout.title}
+                      </span>
+                    </div>
+                  )}
                   <GarminResultDetails result={workout.result} />
                   <ScreenshotImport
                     onApply={applyScreenshot}

@@ -183,6 +183,7 @@ export const exportSchema = {
         properties: {
           id,
           plan_id: { type: ["string", "null"] },
+          is_unplanned: { type: "boolean" },
           status: { type: "string", enum: statuses },
           planned: workoutSchema,
           actual: {

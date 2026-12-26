@@ -21,12 +21,17 @@ export function StadiumProgress({
   variant = "compact",
   showHeading = true,
 }: {
-  stats: Pick<Stats, "total" | "completed" | "completion_percent">;
+  stats: Pick<
+    Stats,
+    "planned_total" | "planned_completed" | "unplanned" | "completion_percent"
+  >;
   variant?: "compact" | "large";
   showHeading?: boolean;
 }) {
   const path = useRef<SVGPathElement>(null);
-  const percent = Math.max(0, Math.min(100, stats.completion_percent));
+  const percent = stats.planned_total
+    ? Math.max(0, Math.min(100, stats.completion_percent))
+    : 0;
   const [marker, setMarker] = useState({ x: 150, y: 29 });
   useEffect(() => {
     if (!path.current) return;
@@ -39,7 +44,7 @@ export function StadiumProgress({
   return (
     <div className={`stadium-progress stadium-progress-${variant}`}>
       {showHeading && (
-        <div className="stadium-progress-title">Ваш прогресс за месяц</div>
+        <div className="stadium-progress-title">План за месяц</div>
       )}
       <div className="stadium-progress-track">
         <svg viewBox="0 0 300 150" fill="none" aria-hidden="true">
@@ -67,7 +72,7 @@ export function StadiumProgress({
             pathLength={100}
             strokeDasharray={`${percent} 100`}
           />
-          {stats.total > 0 && (
+          {stats.planned_total > 0 && (
             <circle
               className="stadium-progress-runner"
               cx={marker.x}
@@ -77,17 +82,25 @@ export function StadiumProgress({
           )}
         </svg>
         <div className="stadium-progress-value">
-          <strong>
-            {Math.round(percent)}
-            <small>%</small>
-          </strong>
-          <span>выполнено</span>
+          {stats.planned_total ? (
+            <>
+              <strong>
+                {Math.round(percent)}
+                <small>%</small>
+              </strong>
+              <span>выполнено по плану</span>
+            </>
+          ) : (
+            <strong className="stadium-no-plan">Нет плана</strong>
+          )}
         </div>
       </div>
       <p className="stadium-progress-meta">
-        {stats.total
-          ? `${stats.completed} из ${stats.total} тренировок`
-          : "Добавьте первую тренировку"}
+        {stats.planned_total
+          ? `${stats.planned_completed} из ${stats.planned_total} по плану`
+          : stats.unplanned
+            ? `Пробежек без плана: ${stats.unplanned}`
+            : "Добавьте плановые тренировки"}
       </p>
     </div>
   );

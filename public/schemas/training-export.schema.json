@@ -102,6 +102,9 @@
               "null"
             ]
           },
+          "is_unplanned": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string",
             "enum": [

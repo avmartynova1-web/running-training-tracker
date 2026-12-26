@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import type { GarminOverview } from "../../shared/garmin";
 import type { Workout } from "../../shared/model";
+import { calculateStats } from "../../shared/stats";
 
 const fakeKey = "synthetic-ui-key-no-real-person";
 function overview(connected = false): GarminOverview {
@@ -96,6 +97,122 @@ async function navigate(page: Page, name: string) {
     .filter({ visible: true })
     .first()
     .click();
+}
+
+for (const scenario of [
+  { width: 1440, lostResponse: false },
+  { width: 390, lostResponse: true },
+]) {
+  test(`A Garmin run is saved without a plan at ${scenario.width}px${scenario.lostResponse ? "; a lost response still reconciles the saved workout" : ""}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: scenario.width, height: 900 });
+    const state = overview(true);
+    state.connection.matched = 0;
+    state.connection.pending_count = 1;
+    state.activities = [
+      {
+        id: "90001",
+        name: "Пробежка вне плана",
+        started_at: "2026-10-10T06:00:00Z",
+        local_date: "2026-10-10",
+        sport: "running",
+        result: importedResult,
+        matched_workout_id: null,
+        match_reason: "На эту дату нет тренировки без результата.",
+      },
+    ];
+    let runs: Workout[] = [],
+      saves = 0;
+    let finishSave!: () => void;
+    const pendingResponse = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    await page.route("**/api/workouts**", (route) =>
+      route.fulfill({ json: { workouts: runs } }),
+    );
+    await page.route("**/api/stats**", (route) =>
+      route.fulfill({ json: calculateStats(runs) }),
+    );
+    await page.route("**/api/garmin**", async (route) => {
+      const request = route.request(),
+        path = new URL(request.url()).pathname;
+      if (path.endsWith("/save-unplanned")) {
+        expect(request.method()).toBe("POST");
+        expect(request.postDataJSON()).toEqual({});
+        saves++;
+        runs = [
+          {
+            ...workout("unplanned-run"),
+            title: "Пробежка вне плана",
+            type: "other",
+            distance_km: undefined,
+            is_unplanned: true,
+            status: "completed",
+            result: importedResult,
+          },
+        ];
+        state.activities[0].matched_workout_id = "unplanned-run";
+        state.connection.pending_count = 0;
+        state.connection.matched = 1;
+        await pendingResponse;
+        if (scenario.lostResponse) {
+          await route.abort("failed");
+          return;
+        }
+      }
+      await route.fulfill({ json: state });
+    });
+    await register(page);
+    await navigate(page, "Настройки");
+    const action = page.getByRole("button", {
+      name: "Сохранить без плана",
+      exact: true,
+    });
+    await expect(action).toBeVisible();
+    await expect(page.locator(".garmin-attach select")).toHaveCount(0);
+    await action.click();
+    await expect(action).toBeDisabled();
+    finishSave();
+    await expect(action).toHaveCount(0);
+    expect(saves).toBe(1);
+    if (!scenario.lostResponse)
+      await expect(
+        page.getByText(
+          "Пробежка сохранена без плана и добавлена в календарь на дату активности.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+    await navigate(page, "Календарь");
+    const entry = page
+      .locator(scenario.width < 600 ? ".agenda-workout" : ".calendar-workout")
+      .filter({ hasText: "Пробежка вне плана" });
+    await expect(entry).toBeVisible();
+    await expect(entry).toContainText("Без плана");
+    await expect(
+      page
+        .getByText("Нет плана", { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await entry.click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("tab", { name: "План", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      dialog.getByRole("tab", { name: "Результат", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.locator(".garmin-result-details")).toBeVisible();
+    await expect(
+      dialog.getByLabel("Фактическая дистанция, км", { exact: true }),
+    ).toHaveValue("5.2");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
 }
 
 test("Garmin key is cleared, sync refreshes the plan result, real-lap view and wellness render without browser storage", async ({

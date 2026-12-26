@@ -225,6 +225,7 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
   }
   function eligible(workout: Workout): boolean {
     return (
+      !workout.is_unplanned &&
       !workout.result &&
       (workout.status === "planned" || workout.status === "rescheduled")
     );
@@ -253,10 +254,16 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
     activity: GarminActivity,
     workout: Workout,
     reason: string,
+    allowUnplanned = false,
   ): void {
+    const newUnplanned =
+      allowUnplanned &&
+      workout.is_unplanned &&
+      !workout.result &&
+      workout.status === "planned";
     if (
       activity.matched_workout_id ||
-      !eligible(workout) ||
+      (!eligible(workout) && !newUnplanned) ||
       activity.sport !== "running"
     )
       throw new GarminError("conflict", 409);
@@ -344,6 +351,34 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
         workout,
         "Связь с пробежкой Garmin подтверждена пользователем.",
       );
+    });
+    return overview(userId);
+  }
+
+  function saveUnplanned(userId: string, activityId: string): GarminOverview {
+    if (closed) throw new GarminError("cancelled", 409);
+    store.transaction(() => {
+      const row = db
+        .prepare("SELECT * FROM garmin_activities WHERE user_id=? AND id=?")
+        .get(userId, activityId) as unknown as ActivityRow | undefined;
+      if (!row) throw new GarminError("not_found", 404);
+      if (row.sport !== "running") throw new GarminError("conflict", 409);
+      if (row.matched_workout_id) {
+        const existing = store.workout(userId, row.matched_workout_id);
+        // A retry is a no-op; deleted or planned targets must never be recreated/replaced.
+        if (existing?.is_unplanned) return;
+        throw new GarminError("conflict", 409);
+      }
+      const activity = hydrated(row);
+      const id = store.createWorkout(
+        userId,
+        { date: activity.local_date, title: activity.name, type: "other" },
+        null,
+        true,
+      );
+      const workout = store.workout(userId, id);
+      if (!workout) throw new GarminError("not_found", 404);
+      link(userId, activity, workout, "Сохранено без плана", true);
     });
     return overview(userId);
   }
@@ -619,5 +654,5 @@ export function createGarminPersonalService(options: GarminServiceOptions) {
     tokens.clear();
     vault.close();
   }
-  return { overview, connect, disconnect, sync, attach, close };
+  return { overview, connect, disconnect, sync, attach, saveUnplanned, close };
 }
