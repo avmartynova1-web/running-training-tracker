@@ -99,6 +99,8 @@ export interface Workout extends WorkoutInput {
   id: string;
   user_id: string;
   plan_id: string | null;
+  /** Server-owned provenance: this workout was recorded without a planned workout. */
+  readonly is_unplanned?: boolean;
   status: WorkoutStatus;
   created_at: string;
   updated_at: string;
@@ -131,6 +133,7 @@ export interface ExportData {
   workouts: {
     id: string;
     plan_id: string | null;
+    is_unplanned?: boolean;
     status: WorkoutStatus;
     planned: WorkoutInput;
     actual: WorkoutResult | null;
@@ -148,6 +151,9 @@ export interface WeeklyStats {
 }
 export interface Stats {
   total: number;
+  planned_total: number;
+  planned_completed: number;
+  unplanned: number;
   completed: number;
   partial: number;
   skipped: number;

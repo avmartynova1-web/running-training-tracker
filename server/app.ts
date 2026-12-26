@@ -91,6 +91,7 @@ function plannedFrom(workout: Workout): WorkoutInput {
     id: _id,
     user_id: _user,
     plan_id: _plan,
+    is_unplanned: _unplanned,
     created_at: _created,
     updated_at: _updated,
     result: _result,
@@ -437,6 +438,9 @@ export function createApp(options: AppOptions = {}) {
       throw new ApiError(400, "Выберите тренировку для этой активности.");
     res.json(garmin.attach(user.id, String(req.params.id), body.workout_id));
   });
+  app.post("/api/garmin/activities/:id/save-unplanned", (req, res) => {
+    res.json(garmin.saveUnplanned(owner(req).id, String(req.params.id)));
+  });
 
   app.get("/api/workouts", (req, res) => {
     const { from, to } = range(req);
@@ -465,6 +469,11 @@ export function createApp(options: AppOptions = {}) {
     replace: boolean,
   ) => {
     const workout = requiredWorkout(req);
+    if (workout.is_unplanned)
+      throw new ApiError(
+        400,
+        "У пробежки без плана редактируется фактический результат, а не плановые цели.",
+      );
     const body = objectBody(req.body);
     const input = validation(() =>
       validateWorkout({
@@ -828,6 +837,7 @@ export function createApp(options: AppOptions = {}) {
       workouts: workouts.map((workout) => ({
         id: workout.id,
         plan_id: workout.plan_id,
+        is_unplanned: workout.is_unplanned ?? false,
         status: workout.status,
         planned: plannedFrom(workout),
         actual: workout.result,

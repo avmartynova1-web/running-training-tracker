@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-// The SQL is mirrored in migrations/001_initial.sql for review. Keeping the
+// The SQL is mirrored in migrations/*.sql for review. Keeping the
 // migration in the compiled module makes both local and Docker launches reliable.
 const migrations = [
   {
@@ -62,6 +62,12 @@ CREATE TABLE garmin_wellness (
   sleep_score INTEGER CHECK (sleep_score IS NULL OR sleep_score BETWEEN 0 AND 100), updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id,date)
 );
+`,
+  },
+  {
+    version: 4,
+    sql: `
+ALTER TABLE workouts ADD COLUMN is_unplanned INTEGER NOT NULL DEFAULT 0 CHECK (is_unplanned IN (0,1));
 `,
   },
 ];

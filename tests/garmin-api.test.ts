@@ -100,6 +100,10 @@ test("Garmin routes require an account, reject cross-site writes and validate co
     .send({ api_key: fakeKey })
     .expect(401);
   await request(f.app).post("/api/garmin/sync").send({}).expect(401);
+  await request(f.app)
+    .post("/api/garmin/activities/90001/save-unplanned")
+    .send({})
+    .expect(401);
   const alice = request.agent(f.app);
   await alice
     .post("/api/register")
@@ -112,7 +116,154 @@ test("Garmin routes require an account, reject cross-site writes and validate co
     .expect(403);
   await alice.put("/api/garmin/connection").send({ api_key: 12 }).expect(400);
   await alice.post("/api/garmin/sync").send({ force: "yes" }).expect(400);
+  await alice
+    .post("/api/garmin/activities/90001/save-unplanned")
+    .set("Origin", "https://foreign.example")
+    .send({})
+    .expect(403);
   assert.equal(f.calls, 0);
+});
+
+test("An imported run can become a standalone completed workout without creating a plan or duplicate", async (t) => {
+  const f = fixture(t),
+    alice = request.agent(f.app),
+    bob = request.agent(f.app);
+  await alice
+    .post("/api/register")
+    .send({ username: "garmin-no-plan-alice", password })
+    .expect(201);
+  await bob
+    .post("/api/register")
+    .send({ username: "garmin-no-plan-bob", password })
+    .expect(201);
+  const initial = await alice
+    .put("/api/garmin/connection")
+    .send({ api_key: fakeKey })
+    .expect(200);
+  assert.equal(initial.body.connection.pending_count, 1);
+  assert.equal((await alice.get("/api/workouts")).body.workouts.length, 0);
+  await bob
+    .post("/api/garmin/activities/90001/save-unplanned")
+    .send({})
+    .expect(404);
+  const before = f.calls;
+  const saved = await alice
+    .post("/api/garmin/activities/90001/save-unplanned")
+    .send({})
+    .expect(200);
+  assert.equal(saved.body.connection.pending_count, 0);
+  assert.equal(saved.body.connection.matched, 1);
+  assert.equal(f.calls, before, "Saving cached data must not call Garmin");
+  const list = await alice.get("/api/workouts").expect(200);
+  assert.equal(list.body.workouts.length, 1);
+  const run = list.body.workouts[0];
+  assert.equal(run.is_unplanned, true);
+  assert.equal(run.plan_id, null);
+  assert.equal(run.date, "2026-10-10");
+  assert.equal(run.title, "Вымышленная пробежка");
+  assert.equal(run.status, "completed");
+  assert.equal(
+    run.distance_km,
+    undefined,
+    "Actual metrics must not become invented plan targets",
+  );
+  assert.equal(run.duration_min, undefined);
+  assert.equal(run.result.distance_km, 5);
+  assert.equal(run.result.duration_sec, 1500);
+  assert.equal(run.result.average_pace, "5:00");
+  assert.equal(run.result.garmin_activity_id, "90001");
+  const historyCount = run.history.length;
+  await Promise.all([
+    alice
+      .post("/api/garmin/activities/90001/save-unplanned")
+      .send({})
+      .expect(200),
+    alice
+      .post("/api/garmin/activities/90001/save-unplanned")
+      .send({})
+      .expect(200),
+  ]);
+  const once = (await alice.get("/api/workouts")).body.workouts;
+  assert.equal(once.length, 1);
+  assert.equal(once[0].id, run.id);
+  assert.equal(once[0].history.length, historyCount);
+  const stats = (await alice.get("/api/stats").expect(200)).body;
+  assert.equal(stats.distance_km, 5);
+  assert.equal(stats.duration_sec, 1500);
+  assert.equal(stats.unplanned, 1);
+  assert.equal(stats.planned_total, 0);
+  assert.equal(stats.planned_distance_km, 0);
+  assert.equal(stats.completion_percent, 0);
+  const exported = await alice.get("/api/export").expect(200);
+  assert.equal(
+    checkExport(exported.body),
+    true,
+    JSON.stringify(checkExport.errors),
+  );
+  assert.deepEqual(exported.body.plans, []);
+  assert.equal(exported.body.workouts[0].is_unplanned, true);
+  assert.equal(exported.body.workouts[0].planned.is_unplanned, undefined);
+  await alice
+    .patch(`/api/workouts/${run.id}`)
+    .send({ distance_km: 20 })
+    .expect(400);
+  await alice
+    .put(`/api/workouts/${run.id}/result`)
+    .send({
+      fully_completed: false,
+      distance_km: 4.9,
+      comment: "Уточнение результата",
+    })
+    .expect(200);
+  await alice
+    .post(`/api/workouts/${run.id}/reschedule`)
+    .send({ date: "2026-10-09" })
+    .expect(200);
+  const moved = (await alice.get(`/api/workouts/${run.id}`)).body.workout;
+  assert.equal(moved.is_unplanned, true);
+  assert.equal(moved.status, "partially_completed");
+  assert.equal(moved.result.source, "garmin");
+  assert.equal(moved.date, "2026-10-09");
+  f.tick();
+  await alice.post("/api/garmin/sync").send({}).expect(200);
+  assert.equal((await alice.get("/api/workouts")).body.workouts.length, 1);
+  assert.equal(
+    (await alice.get(`/api/workouts/${run.id}`)).body.workout.result.comment,
+    "Уточнение результата",
+  );
+  assert.equal(
+    f.app.locals.store.db
+      .prepare("SELECT COUNT(*) AS n FROM training_plans")
+      .get().n,
+    0,
+  );
+});
+
+test("A run already attached to a planned workout cannot create an extra standalone entry", async (t) => {
+  const f = fixture(t),
+    alice = request.agent(f.app);
+  await alice
+    .post("/api/register")
+    .send({ username: "garmin-no-plan-conflict", password })
+    .expect(201);
+  const planned = (
+    await alice
+      .post("/api/workouts")
+      .send({ date: "2026-10-10", type: "easy", title: "План", distance_km: 5 })
+      .expect(201)
+  ).body.workout;
+  await alice
+    .put("/api/garmin/connection")
+    .send({ api_key: fakeKey })
+    .expect(200);
+  await alice
+    .post("/api/garmin/activities/90001/save-unplanned")
+    .send({})
+    .expect(409);
+  const items = (await alice.get("/api/workouts")).body.workouts;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, planned.id);
+  assert.equal(items[0].is_unplanned, false);
 });
 
 test("Official key connects, result attaches to plan, wellness persists and secrets never leave storage", async (t) => {

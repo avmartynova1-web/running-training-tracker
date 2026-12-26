@@ -700,3 +700,207 @@ test("Missing or zero distance and duration never auto-complete a plan without a
   assert.equal(f.store.workout(user, id)?.result?.duration_sec, 1800);
   assert.equal(f.store.workout(user, id)?.status, "completed");
 });
+
+test("Saving a cached run without a plan uses Garmin local date and preserves actual metrics/laps without planned targets or network", async (t) => {
+  const f = fixture(t),
+    user = f.users[0];
+  f.rows([
+    activity(123, {
+      activityName: "Ночная пробежка",
+      startTimeLocal: "2026-10-11 00:30:00",
+      startTimeGMT: "2026-10-10 21:30:00",
+    }),
+  ]);
+  const encoder = new Encoder();
+  encoder.onMesg(Profile.MesgNum.LAP, {
+    messageIndex: 0,
+    intensity: "active",
+    totalDistance: 500,
+    totalTimerTime: 120,
+    avgHeartRate: 160,
+    maxHeartRate: 175,
+  } as Mesg);
+  const body = zipSync({ "activity.fit": encoder.close() });
+  f.custom((url) =>
+    url.includes("download-service") ? new Response(body) : undefined,
+  );
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  f.service.disconnect(user);
+  const requests = f.calls.length;
+  const overview = f.service.saveUnplanned(user, "123");
+  assert.equal(f.calls.length, requests);
+  assert.equal(overview.connection.connected, false);
+  assert.equal(overview.connection.pending_count, 0);
+  const id = overview.activities[0].matched_workout_id!;
+  const workout = f.store.workout(user, id)!;
+  assert.equal(workout.is_unplanned, true);
+  assert.equal(workout.plan_id, null);
+  assert.equal(workout.date, "2026-10-11");
+  assert.equal(workout.title, "Ночная пробежка");
+  assert.equal(workout.type, "other");
+  assert.equal(workout.status, "completed");
+  assert.equal(workout.distance_km, undefined);
+  assert.equal(workout.duration_min, undefined);
+  assert.equal(workout.goal, undefined);
+  assert.equal(workout.target_pace, undefined);
+  assert.equal(workout.result?.distance_km, 5);
+  assert.equal(workout.result?.duration_sec, 1800);
+  assert.equal(workout.result?.average_pace, "6:00");
+  assert.equal(workout.result?.source, "garmin");
+  assert.equal(workout.result?.garmin_activity_id, "123");
+  assert.equal(workout.result?.garmin_started_at, "2026-10-10T21:30:00.000Z");
+  assert.equal(workout.result?.intervals?.[0].distance_m, 500);
+  assert.equal(workout.result?.intervals?.[0].duration_sec, 120);
+  assert.equal(workout.result?.intervals?.[0].kind, "work");
+  assert.deepEqual(
+    workout.history.map((item) => [item.kind, item.reason]),
+    [["garmin_result_added", "Сохранено без плана"]],
+  );
+  assert.equal(
+    f.store.db
+      .prepare("SELECT COUNT(*) AS n FROM training_plans WHERE user_id=?")
+      .get(user)!.n,
+    0,
+  );
+  assert.equal(f.store.workouts(user).length, 1);
+});
+
+test("Saving without a plan is idempotent, preserves manual edits, and reconnect/sync cannot create or apply a second result", async (t) => {
+  const f = fixture(t),
+    user = f.users[0];
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  const saved = f.service.saveUnplanned(user, "123"),
+    id = saved.activities[0].matched_workout_id!;
+  const {
+    id: _resultId,
+    updated_at: _updated,
+    ...existing
+  } = f.store.workout(user, id)!.result!;
+  f.store.db
+    .prepare("UPDATE workout_results SET result_json=? WHERE workout_id=?")
+    .run(
+      JSON.stringify({
+        ...existing,
+        distance_km: 5.4,
+        duration_sec: 1900,
+        average_pace: "5:52",
+        comment: "Моя правка",
+        rpe: 4,
+        fully_completed: false,
+      }),
+      id,
+    );
+  f.store.db
+    .prepare(
+      "UPDATE workouts SET status='partially_completed' WHERE user_id=? AND id=?",
+    )
+    .run(user, id);
+  const before = f.store.workout(user, id)!;
+  const writes = f.store.db.prepare("SELECT total_changes() AS n").get()!.n;
+  const requests = f.calls.length;
+  const again = f.service.saveUnplanned(user, "123");
+  assert.equal(again.activities[0].matched_workout_id, id);
+  assert.deepEqual(f.store.workout(user, id), before);
+  assert.equal(
+    f.store.db.prepare("SELECT total_changes() AS n").get()!.n,
+    writes,
+  );
+  assert.equal(f.calls.length, requests);
+  f.service.disconnect(user);
+  f.advance();
+  f.rows([activity(123, { distance: 6500, duration: 2000 })]);
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  assert.equal(f.service.overview(user).activities[0].result.distance_km, 6.5);
+  assert.deepEqual(f.store.workout(user, id), before);
+  f.service.saveUnplanned(user, "123");
+  assert.equal(f.store.workouts(user).length, 1);
+  assert.equal(f.store.workout(user, id)?.history.length, 1);
+  assert.equal(
+    f.store.db.prepare("SELECT COUNT(*) AS n FROM workout_results").get()!.n,
+    1,
+  );
+});
+
+test("Saving without a plan rejects another user's activity, non-running activities and activities already attached to a plan", async (t) => {
+  const f = fixture(t),
+    [alice, bob] = f.users;
+  f.rows([
+    activity(123),
+    activity(456, { activityType: { typeKey: "cycling" } }),
+  ]);
+  await f.service.connect(alice, "fixture-personal-key");
+  await f.service.sync(alice);
+  assert.throws(
+    () => f.service.saveUnplanned(bob, "123"),
+    (error) => error instanceof GarminError && error.httpStatus === 404,
+  );
+  assert.throws(
+    () => f.service.saveUnplanned(alice, "missing"),
+    (error) => error instanceof GarminError && error.httpStatus === 404,
+  );
+  assert.throws(
+    () => f.service.saveUnplanned(alice, "456"),
+    (error) => error instanceof GarminError && error.httpStatus === 409,
+  );
+  assert.equal(f.store.workouts(alice).length, 0);
+  assert.equal(f.store.workouts(bob).length, 0);
+  const planId = f.store.createWorkout(alice, {
+    date: "2026-10-09",
+    type: "easy",
+    title: "Existing plan",
+    distance_km: 5,
+  });
+  f.service.attach(alice, "123", planId);
+  const planned = f.store.workout(alice, planId)!;
+  assert.throws(
+    () => f.service.saveUnplanned(alice, "123"),
+    (error) => error instanceof GarminError && error.httpStatus === 409,
+  );
+  assert.deepEqual(f.store.workout(alice, planId), planned);
+  assert.equal(f.store.workouts(alice).length, 1);
+  assert.notEqual(planned.is_unplanned, true);
+});
+
+test("A deleted standalone Garmin workout is never resurrected or duplicated by saving or later sync", async (t) => {
+  const f = fixture(t),
+    user = f.users[0];
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  const id = f.service.saveUnplanned(user, "123").activities[0]
+    .matched_workout_id!;
+  f.store.db
+    .prepare("UPDATE workouts SET deleted_at=? WHERE user_id=? AND id=?")
+    .run("2026-10-10T13:00:00Z", user, id);
+  assert.throws(
+    () => f.service.saveUnplanned(user, "123"),
+    (error) => error instanceof GarminError && error.httpStatus === 409,
+  );
+  assert.equal(f.store.workouts(user).length, 0);
+  assert.equal(
+    f.store.db
+      .prepare("SELECT COUNT(*) AS n FROM workouts WHERE user_id=?")
+      .get(user)!.n,
+    1,
+  );
+  f.service.disconnect(user);
+  f.advance();
+  await f.service.connect(user, "fixture-personal-key");
+  await f.service.sync(user);
+  assert.equal(f.service.overview(user).activities[0].matched_workout_id, id);
+  assert.equal(f.store.workouts(user).length, 0);
+  assert.equal(
+    f.store.db
+      .prepare("SELECT deleted_at FROM workouts WHERE user_id=? AND id=?")
+      .get(user, id)!.deleted_at,
+    "2026-10-10T13:00:00Z",
+  );
+  assert.equal(
+    f.store.db
+      .prepare("SELECT COUNT(*) AS n FROM workouts WHERE user_id=?")
+      .get(user)!.n,
+    1,
+  );
+});

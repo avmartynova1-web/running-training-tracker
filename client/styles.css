@@ -912,6 +912,51 @@ a {
   flex-shrink: 0;
   background: currentColor;
 }
+.unplanned-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  color: var(--purple);
+  background: var(--lavender);
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.calendar-workout .unplanned-badge {
+  margin-top: 6px;
+}
+.agenda-workout .unplanned-badge {
+  margin: 4px 0;
+}
+.dialog-header .unplanned-badge {
+  margin-top: 8px;
+}
+.today-copy .unplanned-badge {
+  margin: 0 0 6px;
+}
+.stadium-progress-value strong.stadium-no-plan {
+  font-size: 14px;
+}
+.stadium-progress-large .stadium-progress-value strong.stadium-no-plan {
+  font-size: 19px;
+}
+.garmin-pending-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+.garmin-pending-actions .garmin-attach {
+  width: 100%;
+}
+@media (max-width: 700px) {
+  .garmin-save-unplanned {
+    width: 100%;
+  }
+}
 
 .workout-intervals,
 .workout-tempo {

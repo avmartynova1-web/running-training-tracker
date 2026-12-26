@@ -15,6 +15,7 @@ interface WorkoutRow {
   id: string;
   user_id: string;
   plan_id: string | null;
+  is_unplanned: number;
   date: string;
   status: Workout["status"];
   planned_json: string;
@@ -94,17 +95,19 @@ export class Store {
     userId: string,
     input: WorkoutInput,
     planId: string | null = null,
+    isUnplanned = false,
   ): string {
     const id = randomUUID();
     const now = new Date().toISOString();
     this.db
       .prepare(
-        "INSERT INTO workouts(id,user_id,plan_id,date,status,planned_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO workouts(id,user_id,plan_id,is_unplanned,date,status,planned_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
       )
       .run(
         id,
         userId,
         planId,
+        isUnplanned ? 1 : 0,
         input.date,
         input.status ?? "planned",
         JSON.stringify(input),
@@ -185,6 +188,7 @@ export class Store {
       id: row.id,
       user_id: row.user_id,
       plan_id: row.plan_id,
+      is_unplanned: row.is_unplanned === 1,
       date: row.date,
       status: row.status,
       created_at: row.created_at,

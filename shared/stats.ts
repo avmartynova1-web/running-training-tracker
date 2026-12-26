@@ -5,6 +5,10 @@ export function monday(date: string): string {
   return d.toISOString().slice(0, 10);
 }
 export function calculateStats(workouts: Workout[]): Stats {
+  const plannedWorkouts = workouts.filter((workout) => !workout.is_unplanned);
+  const plannedCompleted = plannedWorkouts.filter(
+    (workout) => workout.status === "completed",
+  ).length;
   const withResults = workouts.filter((w) => w.result);
   const distance = withResults.reduce(
     (s, w) => s + (w.result?.distance_km || 0),
@@ -44,7 +48,10 @@ export function calculateStats(workouts: Workout[]): Stats {
       const km = pairs.reduce((s, w) => s + w.result!.distance_km!, 0);
       return {
         week,
-        planned_km: items.reduce((s, w) => s + (w.distance_km || 0), 0),
+        planned_km: items.reduce(
+          (s, w) => s + (w.is_unplanned ? 0 : w.distance_km || 0),
+          0,
+        ),
         actual_km: results.reduce(
           (s, w) => s + (w.result?.distance_km || 0),
           0,
@@ -60,6 +67,9 @@ export function calculateStats(workouts: Workout[]): Stats {
     });
   return {
     total: workouts.length,
+    planned_total: plannedWorkouts.length,
+    planned_completed: plannedCompleted,
+    unplanned: workouts.length - plannedWorkouts.length,
     completed,
     partial: workouts.filter((w) => w.status === "partially_completed").length,
     skipped: workouts.filter((w) => w.status === "skipped").length,
@@ -78,10 +88,13 @@ export function calculateStats(workouts: Workout[]): Stats {
     average_rpe: avg(
       withResults.flatMap((w) => (w.result?.rpe ? [w.result.rpe] : [])),
     ),
-    completion_percent: workouts.length
-      ? (100 * completed) / workouts.length
+    completion_percent: plannedWorkouts.length
+      ? (100 * plannedCompleted) / plannedWorkouts.length
       : 0,
-    planned_distance_km: workouts.reduce((s, w) => s + (w.distance_km || 0), 0),
+    planned_distance_km: plannedWorkouts.reduce(
+      (s, w) => s + (w.distance_km || 0),
+      0,
+    ),
     weeks,
   };
 }
